@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+/* In a block, because the page of the engine that this one replaces can use the same names. */
+{
+const D=/*DATA*/null;
+/*SHARED*/
+const text=T['error_'+D.kind+'_text'].replace('{0}',D.site),title=T['error_'+D.kind];
+document.title=D.site||title;
+/* A page that crashed is a blank one, so Lys has to open the address again. */
+const again=()=>D.kind==='crash'?window.chrome.webview.postMessage('nav-again'):location.reload();
+const tips=(T['error_'+D.kind+'_tips']||'').split('|').filter(Boolean);
+document.body.append(el('main',{id:'guide'},el('section',{class:'steps','aria-label':title},
+  el('div',{class:'step first'},icon({offline:'\uEB55',unknown:'\uE721',slow:'\uE823',refused:'\uE7BA',crash:'\uE7BA'}[D.kind]),el('h1',null,title),D.site&&el('p',null,el('b',null,D.site)),el('p',null,text),
+    tips.length>0&&el('ul',{class:'tips'},tips.map(x=>el('li',null,x))),
+    button(T.error_again,again,{class:'main',icon:'\uE72C'})))));
+document.querySelector('.step .main').focus({focusVisible:false});
+if(D.kind==='offline')addEventListener('online',again);
+}
+</script>

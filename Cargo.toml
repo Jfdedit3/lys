@@ -1,0 +1,86 @@
+[package]
+name = "lys"
+version = "0.2.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Lys-Browser/lys"
+
+[dependencies]
+adblock = { version = "0.13.7", features = ["css-validation"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+base64 = "0.23.1"
+lopdf = { version = "0.48.0", default-features = false }
+miniz_oxide = "0.9.1"
+qrcodegen = "1.8.0"
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+webview2-com = "0.39.1"
+windows = { version = "0.62.2", features = [
+  "ApplicationModel_DataTransfer",
+  "Data_Pdf",
+  "Data_Xml_Dom",
+  "Foundation",
+  "Security_Credentials_UI",
+  "UI_Notifications",
+  "UI_Shell",
+  "Web_Http",
+  "Web_Http_Filters",
+  "Web_Http_Headers",
+  "Web_Syndication",
+  "Foundation_Collections",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Direct2D",
+  "Win32_Graphics_Direct2D_Common",
+  "Win32_Graphics_DirectWrite",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Imaging",
+  "Win32_System_Com",
+  "Win32_System_Com_Urlmon",
+  "Win32_System_LibraryLoader",
+  "Win32_System_DataExchange",
+  "Win32_System_Threading",
+  "Win32_System_WinRT",
+  "Win32_System_Memory",
+  "Win32_System_Power",
+  "Win32_System_ProcessStatus",
+  "Win32_System_SystemInformation",
+  "Win32_System_Ole",
+  "Win32_Security",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_System_Registry",
+  "Win32_UI_Accessibility",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Controls",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_Globalization",
+] }
+windows-core = "0.62"
+windows-future = "0.3.2"
+windows-numerics = "0.3"
+
+[build-dependencies]
+winresource = "0.1.34"
+
+# Slow on purpose, and far too slow without this.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

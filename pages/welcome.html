@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.welcome;
+let sources=null,from=0,summary='';
+/* options: [value, title, detail] */
+const radios=(name,options,current,change)=>el('div',{class:'from',role:'radiogroup'},options.map(([v,title,detail])=>
+  el('label',null,el('input',{type:'radio',name,checked:v===current,onchange:()=>change(v)}),el('span',null,el('b',null,title),detail&&el('small',null,detail)))));
+
+const pages=[
+  {id:'start',class:'first',next:T.welcome_start,body:()=>[lily(),el('h1',null,T.welcome_title),el('p',null,T.welcome_text),
+    el('label',{class:'field'},T.language,choice('language',[['',T.language_auto],...D.languages])),
+    textLink(T.legal,()=>send('open_page','legal'))]},
+  {id:'import',
+    body(){
+      const top=[el('h1',null,T.welcome_import),el('p',null,T.welcome_import_text)];
+      if(!sources)return top;
+      if(summary)return [...top,el('div',{class:'empty',role:'status'},icon(summary===T.importing?'\uE896':'\uE73E'),el('b',null,summary))];
+      if(!sources.length)return [...top,empty('\uE774',T.import_none,T.import_none_hint)];
+      return [...top,radios('from',sources.map((s,i)=>[i,s.browser,s.profile]),from,v=>from=v),
+        el('div',null,importParts().map(([id,label,hint])=>pick('i_'+id,label,hint))),el('p',{class:'note'},T.import_passwords_note)];
+    },
+    get ready(){return !!sources?.length&&!summary},
+    get wait(){return summary===T.importing},
+    get next(){return this.ready?T.import_action:T.next},
+    get skip(){return this.ready&&(()=>steps.show(steps.at+1))},
+    /* The first press imports, the second one goes on. */
+    go(){
+      if(!this.ready)return true;
+      if(startImport(sources[from])===false)return false;
+      $('toast')?.remove();summary=T.importing;steps.draw();
+    }},
+  {id:'look',body:()=>[el('h1',null,T.welcome_look),el('p',null,T.welcome_look_text),group(null,themeRow(),tabsRow(),hueRow())]},
+  {id:'search',body:()=>[el('h1',null,T.welcome_search),el('p',null,T.welcome_search_text),
+    radios('engine',D.searchEngines.map(n=>[n,n]),S.search_engine,v=>send('search_engine',S.search_engine=v)),
+    group(null,row(T.blocker,T.blocker_hint,toggle('blocker')),row(T.passwords,T.passwords_hint,toggle('passwords')))]},
+  {id:'done',next:T.welcome_finish,body:()=>[el('h1',null,T.welcome_done),el('p',null,T.welcome_done_text),
+    group(null,...[[T.new_tab,'Ctrl','T'],[T.go_to_address,'Ctrl','L'],[T.toggle_sidebar,'Ctrl','B'],[T.settings,'Ctrl',',']].map(shortcut))],
+    go(){send('finish')}},
+];
+const steps=guide(pages,T.welcome,{changed(i){
+  send('section',pages[i].id);
+  if(pages[i].id==='import'&&!sources)send('import_sources');
+}});
+receivers.sources=v=>{sources=v;from=0;steps.draw()};
+receivers.imported=v=>{Object.assign(S,v.values);summary=importSummary(v);steps.draw()};
+receivers.theme=t=>{D.dark=t.dark;applyTheme(t)};
+steps.show(Math.max(0,pages.findIndex(p=>p.id===D.section)));
+</script>

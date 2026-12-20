@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lys</title>
+<style>
+  :root { color-scheme: light dark; --back: #f6f5f8; --card: #fff; --text: #1d1b22; --soft: #6a6673; --line: #e4e1ea; --accent: #6b4fd8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --back: #17151c; --card: #211e28; --text: #efedf4; --soft: #a39eae; --line: #322e3c; --accent: #a894ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  h1 { flex: 1; margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+  h2 { margin: 24px 0 8px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  ul { margin: 0; padding: 0; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  li + li { border-top: 1px solid var(--line); }
+  li a { display: block; padding: 10px 16px; color: inherit; text-decoration: none; }
+  li a:hover { background: var(--back); }
+  li b, li span { display: block; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  li span { color: var(--soft); font-size: 13px; }
+  #add { padding: 8px 16px; border-radius: 8px; background: var(--accent); color: var(--back); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  p { color: var(--soft); }
+</style>
+<script src="/share.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1 id="name">Lys</h1><a id="add" hidden></a></header>
+  <p id="message" hidden></p>
+  <div id="content"></div>
+</main>
+</body>
+</html>

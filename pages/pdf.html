@@ -1,0 +1,267 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<style>
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 16px;background:var(--base);border-bottom:1px solid var(--line)}
+#bar>div{display:flex;align-items:center;gap:2px}
+#bar .r{width:36px;height:36px}
+#bar .r[aria-pressed=true]{background:var(--ink);color:var(--base)}
+#bar .r:disabled{opacity:.4;pointer-events:none}
+#bar .b{margin-inline-start:auto}
+#bar output{min-width:5ch;text-align:center;font-variant-numeric:tabular-nums;font-size:13px}
+.ink span{width:20px;height:20px;border-radius:50%;background:var(--of);box-shadow:inset 0 0 0 1px #0003}
+.thick span{width:var(--of);height:var(--of);border-radius:50%;background:currentColor}
+#pages{flex:1;overflow:auto;background:var(--soft);padding:24px;outline-offset:-2px}
+.sheet{position:relative;margin:0 auto 24px;background:#fff;box-shadow:0 2px 12px #0003}
+.sheet img,.sheet canvas{position:absolute;inset:0;width:100%;height:100%;user-select:none}
+.sheet canvas{touch-action:none}
+[data-tool=move] canvas{touch-action:auto}
+[data-tool=pen] canvas,[data-tool=marker] canvas,[data-tool=sign] canvas{cursor:crosshair}
+[data-tool=text] canvas{cursor:text}
+[data-tool=eraser] canvas{cursor:cell}
+.sheet textarea{position:absolute;z-index:1;min-width:40px;padding:0;border:0;outline:1px dashed #666;background:none;font-family:"Segoe UI",sans-serif;line-height:1.3;resize:none;overflow:hidden;white-space:pre;field-sizing:content;user-select:text;cursor:text}
+#pad{display:block;width:100%;height:180px;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}
+</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.annotate;
+const tools=[['move','\uE7C9',T.pdf_move],['pen','\uE76D',T.pdf_pen],['marker','\uE7E6',T.pdf_marker],['text','\uE8D2',T.pdf_text],['sign','\uE929',T.pdf_sign],['eraser','\uE75C',T.pdf_eraser]];
+const inks=[['#1c1c1c',T.black],['#1d4ed8',T.blue],['#c62828',T.red],['#1b7f3b',T.green]],lights=[['#ffe066',T.yellow],['#a8e6a1',T.green],['#ffb3c7',T.pink],['#a7d8ff',T.blue]];
+/* Positions and sizes are parts of the width of their page. */
+const state={tool:'pen',ink:0,light:0,thick:1,zoom:1,marks:[],undone:[],picked:null,signature:null};
+let sheets=[],drawing=null,saved=true;
+const colors=()=>state.tool==='marker'?lights:inks;
+const color=()=>(state.tool==='marker'?lights[state.light]:inks[state.ink])[0];
+const thickness=()=>state.tool==='marker'?[.014,.022,.034][state.thick]:[.0016,.003,.006][state.thick];
+
+const bar=el('div',{id:'bar',role:'toolbar','aria-label':T.annotate}),pages=el('div',{id:'pages',tabindex:'0','aria-label':T.annotate});
+document.body.append(bar,pages);
+function drawBar(){
+  const pressed=(b,on)=>{b.setAttribute('aria-pressed',String(on));return b};
+  const dot=(cls,of,label,on,choose)=>{const b=pressed(el('button',{type:'button',class:'r '+cls,title:label,'aria-label':label,onclick:choose},el('span',{style:'--of:'+of})),on);return b};
+  const draws=['pen','marker','text','sign'].includes(state.tool),key=state.tool==='marker'?'light':'ink';
+  const can=(b,on)=>{b.disabled=!on;return b};
+  const focus=document.activeElement?.getAttribute?.('aria-label');
+  bar.replaceChildren(
+    el('div',null,tools.map(([id,glyph,label])=>pressed(round(glyph,label,()=>choose(id)),state.tool===id))),
+    draws&&el('div',null,colors().map(([c,label],i)=>dot('ink',c,label,state[key]===i,()=>{state[key]=i;drawBar()}))),
+    draws&&el('div',null,['6px','10px','16px'].map((w,i)=>dot('thick',w,[T.thin,T.medium,T.thick][i],state.thick===i,()=>{state.thick=i;drawBar()}))),
+    el('div',null,can(round('\uE7A7',T.undo,undo),state.marks.length),can(round('\uE7A6',T.redo,redo),state.undone.length)),
+    el('div',null,round('\uE71F',T.zoom_out,()=>zoom(-1)),el('output',null,Math.round(state.zoom*100)+' %'),round('\uE8A3',T.zoom_in,()=>zoom(1))),
+    button(T.pdf_save,save,{class:'main',disabled:!state.marks.length}));
+  bar.querySelectorAll('[aria-label]').forEach(b=>{if(focus&&b.getAttribute('aria-label')===focus)b.focus({focusVisible:false})});
+  pages.dataset.tool=state.tool;
+}
+function choose(tool){
+  state.tool=tool;state.picked=null;
+  if(tool==='sign'&&!state.signature)signature();
+  drawBar();paint();
+}
+
+/* Pages are only drawn when they come near the window. */
+const near$=new IntersectionObserver(v=>{for(const x of v)if(x.isIntersecting)ask(sheets[x.target.dataset.page])},{root:pages,rootMargin:'600px'});
+function ask(s){
+  const width=Math.round(s.box.clientWidth*devicePixelRatio);
+  if(s.asked>=width)return;
+  s.asked=width;send('page',{page:s.at,width});
+}
+function measure(){
+  const room=Math.min(pages.clientWidth-48,900);
+  for(const s of sheets){
+    s.box.style.width=room*state.zoom+'px';s.box.style.height=room*state.zoom*s.ratio+'px';
+    const k=devicePixelRatio;s.canvas.width=s.box.clientWidth*k;s.canvas.height=s.box.clientHeight*k;
+    paint(s);
+  }
+  near$.disconnect();sheets.forEach(s=>near$.observe(s.box));
+}
+function zoom(step){
+  const steps=[.5,.75,1,1.25,1.5,2,3],at=pages.scrollTop/pages.scrollHeight;
+  state.zoom=steps[Math.max(0,Math.min(steps.length-1,steps.indexOf(state.zoom)+step))];
+  measure();pages.scrollTop=at*pages.scrollHeight;drawBar();
+}
+addEventListener('resize',measure);
+
+const fontOf=px=>`${px}px "Segoe UI",sans-serif`;
+const ruler=document.createElement('canvas').getContext('2d');
+function sizeText(m){
+  ruler.font=fontOf(1000*m.size);const lines=m.text.split('\n');
+  m.w=Math.max(...lines.map(l=>ruler.measureText(l).width))/1000;m.h=lines.length*m.size*1.3;
+}
+function trace(g,points,k){
+  g.beginPath();g.moveTo(points[0]*k,points[1]*k);
+  for(let i=2;i<points.length;i+=2)g.lineTo(points[i]*k,points[i+1]*k);
+  if(points.length===2)g.lineTo(points[0]*k+.01,points[1]*k);
+  g.stroke();
+}
+function drawMark(g,m,k){
+  g.save();g.lineCap=g.lineJoin='round';g.strokeStyle=g.fillStyle=m.color;
+  if(m.kind==='text'){
+    g.font=fontOf(m.size*k);g.textBaseline='middle';
+    m.text.split('\n').forEach((l,i)=>g.fillText(l,m.x*k,(m.y+(i+.5)*m.size*1.3)*k));
+  }else if(m.kind==='sign'){
+    g.translate(m.x*k,m.y*k);g.lineWidth=m.width*k;
+    m.lines.forEach(l=>trace(g,l,k));
+  }else{
+    if(m.kind==='marker')g.globalCompositeOperation='multiply';
+    g.lineWidth=m.width*k;trace(g,m.points,k);
+  }
+  g.restore();
+}
+function paint(only){
+  for(const s of only?[only]:sheets){
+    const g=s.canvas.getContext('2d'),k=s.canvas.width;
+    g.clearRect(0,0,k,s.canvas.height);
+    for(const m of [...state.marks,drawing?.mark].filter(m=>m?.page===s.at)){
+      drawMark(g,m,k);
+      if(m===state.picked){g.save();g.setLineDash([6,4]);g.strokeStyle='#666';const [x,y,w,h]=boxOf(m);g.strokeRect(x*k-4,y*k-4,w*k+8,h*k+8);g.restore()}
+    }
+  }
+}
+function boxOf(m){
+  if(m.kind==='text'||m.kind==='sign')return [m.x,m.y,m.w,m.h];
+  const xs=m.points.filter((_,i)=>i%2===0),ys=m.points.filter((_,i)=>i%2),e=m.width/2;
+  const x=Math.min(...xs)-e,y=Math.min(...ys)-e;
+  return [x,y,Math.max(...xs)+e-x,Math.max(...ys)+e-y];
+}
+function hit(page,x,y){
+  const close=.008,inside=m=>{const [a,b,w,h]=boxOf(m);return x>a-close&&x<a+w+close&&y>b-close&&y<b+h+close};
+  return state.marks.findLast(m=>{
+    if(m.page!==page||!inside(m))return false;
+    if(!m.points)return true;
+    const p=m.points,far=close+m.width/2;
+    for(let i=0;i<p.length;i+=2){
+      const ax=p[i],ay=p[i+1],bx=p[i+2]??ax,by=p[i+3]??ay,l=(bx-ax)**2+(by-ay)**2;
+      const t=l?Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/l)):0;
+      if(Math.hypot(x-ax-t*(bx-ax),y-ay-t*(by-ay))<far)return true;
+    }
+    return false;
+  });
+}
+
+/* Every change is a pair of functions, so that it can be undone. */
+const past=[];
+function change(doIt,undoIt){doIt();past.push([doIt,undoIt]);state.undone=[];changed()}
+function changed(){if(saved){saved=false;send('edited')}state.picked=state.marks.includes(state.picked)?state.picked:null;paint();drawBar()}
+function undo(){const x=past.pop();if(x){x[1]();state.undone.push(x);changed()}}
+function redo(){const x=state.undone.pop();if(x){x[0]();past.push(x);changed()}}
+const add=m=>change(()=>state.marks.push(m),()=>{state.marks=state.marks.filter(x=>x!==m)});
+const remove=m=>{const at=state.marks.indexOf(m);change(()=>{state.marks=state.marks.filter(x=>x!==m)},()=>state.marks.splice(at,0,m))};
+
+function write(s,x,y,old){
+  const size=old?.size||[.018,.026,.04][state.thick],c=old?.color||color(),k=s.box.clientWidth;
+  const box=el('textarea',{'aria-label':T.pdf_text,spellcheck:'false',rows:'1',value:old?.text||'',style:`left:${x*k}px;top:${y*k}px;font-size:${size*k}px;color:${c}`});
+  let closed=false;
+  const end=()=>{
+    if(closed)return;closed=true;
+    const text=box.value.replace(/\s+$/,'');box.remove();
+    if(old&&text===old.text)return;
+    if(old)remove(old);
+    if(text){const m={kind:'text',page:s.at,x,y,size,color:c,text};sizeText(m);add(m)}
+  };
+  box.onblur=end;
+  box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();end()}};
+  s.box.append(box);setTimeout(()=>box.focus());
+}
+function wire(s){
+  const at=e=>{const b=s.canvas.getBoundingClientRect();return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.width]};
+  s.canvas.onpointerdown=e=>{
+    if(e.button)return;
+    const [x,y]=at(e);
+    if(state.tool==='text'){
+      if(document.activeElement.tagName==='TEXTAREA')return;
+      const m=hit(s.at,x,y);
+      e.preventDefault();return m?.kind==='text'?write(s,m.x,m.y,m):write(s,x,y);
+    }
+    if(state.tool==='sign'){
+      const g=state.signature;if(!g)return signature();
+      const w=.24,h=w*g.ratio;
+      add({kind:'sign',page:s.at,x:Math.max(0,x-w/2),y:Math.max(0,y-h/2),w,h,width:thickness(),color:color(),lines:g.lines.map(l=>l.map(v=>v*w))});
+      return choose('move');
+    }
+    if(state.tool==='move'){
+      const m=hit(s.at,x,y);state.picked=m||null;paint();
+      if(!m)return;
+      drawing={move:m,x,y,from:[x,y]};
+    }else if(state.tool==='eraser')drawing={erase:true};
+    else drawing={mark:{kind:state.tool,page:s.at,color:color(),width:thickness(),points:[x,y]}};
+    s.canvas.setPointerCapture(e.pointerId);
+    if(drawing.erase){const m=hit(s.at,x,y);if(m)remove(m)}
+    paint(s);
+  };
+  const shift=(m,dx,dy)=>{if(m.points)m.points=m.points.map((v,i)=>v+(i%2?dy:dx));else{m.x+=dx;m.y+=dy}};
+  s.canvas.onpointermove=e=>{
+    if(!drawing)return;
+    if(drawing.mark)for(const p of e.getCoalescedEvents?.()||[e]){
+      const [x,y]=at(p),v=drawing.mark.points;
+      if(Math.hypot(x-v.at(-2),y-v.at(-1))>.0008)v.push(x,y);
+    }
+    else{
+      const [x,y]=at(e);
+      if(drawing.erase){const m=hit(s.at,x,y);if(m)remove(m)}
+      else{shift(drawing.move,x-drawing.x,y-drawing.y);drawing.x=x;drawing.y=y}
+    }
+    paint(s);
+  };
+  s.canvas.onpointerup=s.canvas.onpointercancel=()=>{
+    const d=drawing;drawing=null;
+    if(d?.mark)add(d.mark);
+    else if(d?.move){
+      const dx=d.x-d.from[0],dy=d.y-d.from[1];
+      if(dx||dy){shift(d.move,-dx,-dy);change(()=>shift(d.move,dx,dy),()=>shift(d.move,-dx,-dy))}
+    }
+  };
+}
+
+function signature(){
+  const pad=el('canvas',{id:'pad','aria-label':T.pdf_sign}),lines=[];let line=null;
+  const body=[el('p',{class:'note'},T.pdf_sign_hint),pad,textLink(T.pdf_again,()=>{lines.length=0;show()})];
+  const show=()=>{const g=pad.getContext('2d');g.clearRect(0,0,pad.width,pad.height);g.lineWidth=2.5*devicePixelRatio;g.lineCap=g.lineJoin='round';g.strokeStyle='#1c1c1c';lines.forEach(l=>trace(g,l,pad.width))};
+  const at=e=>{const b=pad.getBoundingClientRect();return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.width]};
+  dialog(T.pdf_sign,body,T.pdf_use,()=>{
+    const all=lines.flat();if(all.length<4)return false;
+    const xs=all.filter((_,i)=>i%2===0),ys=all.filter((_,i)=>i%2),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x||.01;
+    state.signature={ratio:Math.max((Math.max(...ys)-y)/w,.02),lines:lines.map(l=>l.map((v,i)=>(v-(i%2?y:x))/w))};
+    toast(T.pdf_place);
+  });
+  pad.width=pad.clientWidth*devicePixelRatio;pad.height=pad.clientHeight*devicePixelRatio;
+  pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);lines.push(line=at(e));show()};
+  pad.onpointermove=e=>{if(line){line.push(...at(e));show()}};
+  pad.onpointerup=pad.onpointercancel=()=>line=null;
+}
+
+/* Text is saved as a picture, so that any language and font looks the same everywhere. */
+function picture(m){
+  const k=2400,edge=.004,c=document.createElement('canvas');
+  c.width=Math.ceil((m.w+2*edge)*k);c.height=Math.ceil((m.h+2*edge)*k);
+  drawMark(c.getContext('2d'),{...m,x:edge,y:edge},k);
+  return {page:m.page,picture:c.toDataURL('image/png').split(',')[1],x:m.x-edge,y:m.y-edge,w:c.width/k,h:c.height/k};
+}
+function save(){
+  const round=v=>Math.round(v*1e5)/1e5;
+  const line=(m,points)=>({page:m.page,marker:m.kind==='marker',color:m.color,width:m.width,points:points.map(round)});
+  send('save',state.marks.flatMap(m=>m.kind==='text'?[picture(m)]:m.kind==='sign'?m.lines.map(l=>line(m,l.map((v,i)=>v+(i%2?m.y:m.x)))):[line(m,m.points)]));
+}
+addEventListener('keydown',e=>{
+  if(e.target.matches?.('textarea,input')||document.querySelector('dialog[open]'))return;
+  const k=e.key.toLowerCase();
+  if(e.ctrlKey&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
+  else if(e.ctrlKey&&k==='y'){e.preventDefault();redo()}
+  else if(e.ctrlKey&&k==='s'&&!e.shiftKey){e.preventDefault();if(state.marks.length)save()}
+  else if(k==='delete'&&state.picked)remove(state.picked);
+  else if(k==='escape'){state.picked=null;choose('move')}
+});
+receivers.pages=sizes=>{
+  sheets=sizes.map(([w,h],i)=>{
+    const img=el('img',{alt:fmt(T.pdf_page,number.format(i+1)),draggable:'false'}),canvas=el('canvas');img.hidden=true;
+    const box=el('div',{class:'sheet','data-page':String(i)},img,canvas),s={at:i,ratio:h/w,box,img,canvas,asked:0};
+    wire(s);return s;
+  });
+  pages.replaceChildren(...sheets.map(s=>s.box));measure();
+};
+receivers.picture=({page,data})=>{const s=sheets[page];if(s){s.img.src='data:image/png;base64,'+data;s.img.hidden=false}};
+receivers.refused=why=>{bar.hidden=true;pages.replaceChildren(empty('\uEA90',T.pdf_failed,T['pdf_'+why]))};
+receivers.saved=ok=>{if(ok)saved=true};
+drawBar();send('ready');
+</script>

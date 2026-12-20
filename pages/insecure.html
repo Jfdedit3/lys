@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.insecure_title;
+const answer=m=>window.chrome.webview.postMessage(m);
+document.body.append(el('main',{id:'guide'},el('section',{class:'steps','aria-label':T.insecure_title},
+  el('div',{class:'step first'},icon('\uE7BA'),el('h1',null,T.insecure_title),el('p',null,el('b',null,D.site)),el('p',null,T.insecure_text)),
+  el('div',{class:'bottom'},textLink(T.insecure_continue,()=>answer('nav-http')),el('div',{class:'dots'}),button(T.insecure_back,()=>answer('nav-back'),{class:'main'})))));
+document.querySelector('.bottom .main').focus({focusVisible:false});
+</script>

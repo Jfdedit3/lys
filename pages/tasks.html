@@ -1,0 +1,75 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<style>
+main{max-width:860px;margin:0 auto;padding:48px 32px 96px}
+main h1{padding-block:0 4px;padding-inline:16px 0}
+main .intro{padding:0 16px 16px}
+.sum{display:flex;gap:40px;padding:8px 16px 16px}
+.sum b{display:block;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.sum small{color:var(--muted);font-size:13px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 96px 96px 80px;align-items:center;gap:8px;min-height:52px;padding-block:4px;padding-inline:16px 8px;border-radius:12px;transition:background .2s}
+.line:not(.head):hover,.line:not(.head):focus-within{background:var(--card)}
+.line .n{text-align:end;font-variant-numeric:tabular-nums}
+.line.high .memory{color:var(--danger);font-weight:600}
+.line .go{padding:4px 0;align-self:center}
+.do{display:flex;justify-content:flex-end}
+.do .r{width:36px;height:36px}
+.head{position:sticky;top:0;z-index:1;background:var(--base);border-radius:0;min-height:44px}
+.head button{justify-self:start;border:0;border-radius:8px;background:none;padding:8px 0;font-size:13px;color:var(--muted)}
+.head .n{justify-self:end}
+.head button:hover,.head button[aria-sort]{color:var(--ink)}
+.head button[aria-sort]{font-weight:600}
+</style>
+<body><main></main>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.task_manager;
+const main=document.querySelector('main'),rows=new Map,percent=new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:1});
+const columns=['title','memory','processor'],total=el('b',null,'\u2026'),busy=el('b',null,'\u2026');
+let sort='memory',last=null;
+const heads=[T.task_name,T.task_memory,T.task_processor].map((name,i)=>el('button',{type:'button',class:i?'n':'',onclick:()=>{sort=columns[i];show(last)}},name));
+const tabs=el('div'),extensions=el('div'),parts=el('div'),extensionTitle=el('h2',null,T.extensions);
+main.append(el('h1',null,T.task_manager),el('p',{class:'intro'},T.task_intro),
+  el('div',{class:'sum'},el('div',null,total,el('small',null,T.task_memory)),el('div',null,busy,el('small',null,T.task_processor))),
+  el('div',{class:'line head'},...heads),el('h2',null,T.tabs),tabs,extensionTitle,extensions,el('h2',null,'Lys'),parts);
+
+function line(key,x){
+  let r=rows.get(key);
+  if(!r){
+    const name=el('b'),detail=el('small'),text=el('span',{class:'t'},name,detail);
+    const memory=el('span',{class:'n memory'}),processor=el('span',{class:'n'}),rest=x.id&&round('\uE708',T.task_sleep,()=>send('sleep',x.id));
+    r=el('div',{class:'line'},x.id?el('button',{type:'button',class:'go',onclick:()=>send('show',x.id)},text):text,memory,processor,
+      x.id?el('span',{class:'do'},rest,round('\uE711',T.close_tab,()=>send('close',x.id))):null);
+    r.fill=x=>{
+      name.textContent=x.title;detail.textContent=[x.detail,x.asleep&&T.task_asleep].filter(Boolean).join(' · ');detail.hidden=!detail.textContent;
+      memory.textContent=size(x.memory);processor.textContent=percent.format(x.processor/100);
+      r.classList.toggle('high',!!x.high);if(rest)rest.style.visibility=x.shown?'hidden':'';
+    };
+    rows.set(key,r);
+  }
+  r.seen=true;r.fill(x);
+  return r;
+}
+function show(v){
+  if(!v)return;
+  const sorted=last?.sort!==sort;
+  last=Object.assign(v,{sort});
+  heads.forEach((h,i)=>columns[i]===sort?h.setAttribute('aria-sort',i?'descending':'ascending'):h.removeAttribute('aria-sort'));
+  const by=(a,b)=>sort==='title'?a.title.localeCompare(b.title):b[sort]-a[sort]||a.title.localeCompare(b.title);
+  const place=(box,list,key)=>{
+    const now=list.toSorted(by).map(x=>line(key+(x.id||x.title),x));
+    // Rows stay in place between two measures, so that a button never moves under the mouse.
+    if(sorted||now.length!==box.children.length||now.some(r=>r.parentNode!==box))box.replaceChildren(...now);
+  };
+  rows.forEach(r=>r.seen=false);
+  place(tabs,v.tabs,'t');place(extensions,v.extensions,'e');place(parts,v.parts,'p');
+  rows.forEach((r,k)=>{if(!r.seen)rows.delete(k)});
+  extensionTitle.hidden=!v.extensions.length;
+  const all=[...v.tabs,...v.extensions,...v.parts],sum=k=>all.reduce((n,x)=>n+x[k],0);
+  total.textContent=size(sum('memory'));busy.textContent=percent.format(sum('processor')/100);
+}
+receivers.tasks=show;
+const ask=()=>{if(!document.hidden)send('measure')};
+ask();setTimeout(ask,600);setInterval(ask,2000);addEventListener('visibilitychange',ask);
+</script>

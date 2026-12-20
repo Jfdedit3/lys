@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+const search=frame(T.legal,T.search_legal);
+let view='privacy';
+const pages=[['privacy','\uEA18',T.privacy],['cookies','\uE774',T.legal_cookies],['terms','\uE8A5',T.terms],['publisher','\uE77B',T.publisher],['licenses','\uE943',T.licenses]];
+const updated=new Intl.DateTimeFormat(lang,{dateStyle:'long',timeZone:'UTC'}).format(new Date(D.publisher.updated));
+
+/* The texts in legal/*.md only use headings, lists, bold and links. */
+const texts=Object.fromEntries(D.text.split(/^# /m).slice(1).map(s=>{const i=s.indexOf('\n');return [s.slice(0,i).trim(),s.slice(i).trim().split(/\n\s*\n/)]}));
+const link=(text,url)=>el('a',{class:'link',href:url,onclick:e=>{e.preventDefault();send('open',url)}},text);
+const inline=s=>s.split(/(\*\*.+?\*\*|\[.+?\]\(.+?\))/).map(p=>{
+  const l=p.match(/^\[(.+)\]\((.+)\)$/);
+  return l?link(l[1],l[2]):p.startsWith('**')?el('b',null,p.slice(2,-2)):p;
+});
+/* The texts only exist in languages that go from left to right. */
+const side={dir:'ltr'};
+const block=s=>s.startsWith('## ')?el('h3',side,s.slice(3)):s.startsWith('- ')?el('ul',side,s.split('\n').map(x=>el('li',null,inline(x.slice(2))))):el('p',side,inline(s));
+
+function components(q){
+  const v=D.licenses.components.filter(c=>has(c.name+' '+c.license,q));
+  return v.length?el('div',{class:'group'},v.map(c=>el('details',null,
+    el('summary',null,icon('\uE76C'),el('b',null,c.name),el('span',null,[c.version,c.license].filter(Boolean).join(' · '))),
+    c.url&&el('p',null,link(c.url.replace(/^https:\/\//,''),c.url)),el('pre',side,D.licenses.texts[c.text])))):null;
+}
+const extras={
+  privacy:()=>el('div',{class:'actions'},button(T.export_data,exportData),button(T.erase_data,eraseData,{class:'danger'})),
+  publisher:()=>el('dl',null,[[T.publisher_name,D.publisher.name],[T.contact,D.publisher.contact],[T.publisher_host,D.publisher.host]].flatMap(([t,v])=>[el('dt',null,t),el('dd',null,v||T.to_fill)])),
+  licenses:()=>components(''),
+};
+const has=(text,q)=>fold(q).split(/\s+/).every(w=>fold(text).includes(w));
+function draw(){
+  const q=search.value.trim();
+  nav(pages,q?'':view,id=>{search.value='';view=id;search.dispatchEvent(new Event('input'));scrollTo(0,0);enter($('list').firstChild)});
+  if(!q){
+    const title=pages.find(p=>p[0]===view)[2];
+    return $('list').replaceChildren(el('article',null,el('h2',null,title),el('p',{class:'note'},fmt(T.updated,updated)+(D.translated?'':' '+T.legal_language_note)),texts[view].map(block),extras[view]?.()));
+  }
+  const found=pages.map(([id,,title])=>{
+    const v=texts[id].filter(s=>!s.startsWith('## ')).map(s=>s.startsWith('- ')?s.split('\n').filter(x=>has(x,q)).join('\n'):has(s,q)&&s).filter(Boolean).map(block),c=id==='licenses'&&components(q);
+    return v.length||c?[el('h2',null,title),v,c]:null;
+  }).filter(Boolean);
+  $('list').replaceChildren(found.length?el('article',null,found.flat(2).filter(Boolean)):empty('\uE721',T.no_results,T.no_results_hint));
+}
+search.oninput=draw;
+draw();enter($('list').firstChild);
+</script>

@@ -1,0 +1,67 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.news;
+const finish=()=>send('finish');
+const day=date=>new Date(date+'T12:00').toLocaleDateString(lang,{dateStyle:'long'});
+
+/* Every version, the newest first. A section is a title, then [glyph, title, text]. */
+const releases=()=>[{version:'0.2.0',date:'2026-12-20',text:[T.news_text,T.news_text2,T.news_text3],picture,sections:[
+  [T.privacy,['\uEA18',T.news_shield,T.news_shield_text],['\uE8F8',T.block_cookie_notices,T.block_cookie_notices_hint],['\uE711',T.block_annoyances,T.block_annoyances_hint],
+    ['\uE71B',T.clean_links,T.clean_links_hint],['\uE968',T.dns,T.dns_hint],['\uE74D',T.clear_on_close,T.clear_on_close_hint]],
+  [T.news_saving,['\uE8B9',T.tab_previews,T.news_card],['\uE9D9',T.task_manager,T.task_open_hint],['\uE950',T.memory_saver,T.memory_saver_hint],
+    ['\uE83F',T.battery_saver,T.battery_saver_hint],['\uE708',T.awake_sites,T.awake_sites_hint]],
+  [T.news_pages,['\uF2B7',T.translate_page,T.translate_languages_hint],['\uE736',T.reader,T.news_reader],['\uE70F',T.annotate,T.news_pdf],
+    ['\uE8A7',T.float_video,T.news_float],['\uE708',T.force_dark,T.force_dark_hint],['\uE71D',T.site_apps,T.site_apps_hint]],
+  [T.news_everyday,['\uE721',T.engines,T.engines_hint],['\uE8EF',T.news_calculate,T.news_calculate_text],['\uE91B',T.home_background,T.home_background_hint],
+    ['\uE7BC',T.reading,T.reading_intro],['\uE896',T.ask_download,T.ask_download_hint],['\uEA8F',T.notify_download,T.notify_download_hint]],
+]},{version:'0.1.0',date:'2026-12-19',text:[T.news_first],sections:[
+  [T.spaces,['\uE716',T.space_separate,T.news_separate],['\uE734',T.own_favorites,T.news_own],['\uE774',T.space_sites,T.space_sites_hint],
+    ['\uE72E',T.space_lock,T.news_lock],['\uE7C2',T.news_order,T.news_order_text]],
+  [T.appearance,['\uE73F',T.compact,T.compact_hint],['\uE90D',T.single_toolbar,T.single_toolbar_hint],['\uE790',T.theme_colors,T.theme_colors_hint],
+    ['\uE7F4',T.transparent,T.transparent_hint],['\uE9E9',T.toolbar_buttons,T.news_toolbar]],
+  [T.news_tools,['\uE8BD',T.web_panels,T.web_panels_hint],['\uE8D6',T.player,T.news_player],['\uE8F1',T.library,T.news_library],['\uE765',T.shortcuts,T.news_shortcuts]],
+  [T.tabs,['\uF57C',T.split_view,T.news_split],['\uE8A7',T.open_glance,T.news_glance],['\uE8B7',T.news_folders,T.news_folders_text],
+    ['\uE8B9',T.tab_previews,T.news_preview],['\uE762',T.news_many,T.news_many_text]],
+  [T.news_extensions_title,['\uEA86',T.extensions,T.news_extensions],['\uE8D7',T.news_passwords,T.news_passwords_text]],
+  [T.privacy,['\uE727',T.private_window,T.private_hint],['\uE72E',T.https_only,T.https_only_hint],['\uE8FB',T.permissions,T.news_permissions],['\uE75C',T.news_site,T.news_site_text]],
+  [T.news_ease,['\uE896',T.import_title,T.news_import],['\uE8D2',T.text_size,T.text_size_hint],['\uE765',T.news_access,T.news_access_text]],
+]}];
+
+/* A drawing of the window, in the colors of the theme */
+const tab=(letter,name,on)=>el('p',{class:on?'on':''},el('b',null,letter),el('span',null,name));
+const megabytes=n=>new Intl.NumberFormat(lang,{style:'unit',unit:'megabyte'}).format(n);
+const use=(glyph,text,...end)=>el('p',null,icon(glyph),el('span',null,text),end);
+const picture=()=>el('div',{class:'picture','aria-hidden':'true'},lily(),
+  el('div',{class:'window'},
+    el('div',{class:'bar'},lily(),el('span',{class:'name'},'Lys'),icon('\uE72B'),icon('\uE72A'),icon('\uE72C'),el('span',{class:'address'},icon('\uE72E'),'meet.jit.si'),icon('\uEA18')),
+    el('div',{class:'side'},tab('J','Jitsi Meet',true),tab('W','Wikipedia'),tab('O','OpenStreetMap'),tab('G','GitHub')),
+    el('div',{class:'call'},['A','M','K','S'].map(x=>el('span',null,x))),
+    el('div',{class:'float card'},el('b',null,'Jitsi Meet'),el('small',null,'meet.jit.si'),use('\uE722',T.uses_camera),use('\uE720',T.uses_microphone),use('\uE950',fmt(T.memory_use,megabytes(148)))),
+    el('div',{class:'float shield'},use('\uEA18',T.blocked_here,el('b',null,'12')),use('\uE7B3',T.hide_element))));
+
+const go=e=>{
+  e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  e.querySelector('h2')?.focus({preventScroll:true,focusVisible:false});
+};
+const all=releases();
+function show(r){
+  const sections=r.sections.map(([title,...items])=>el('section',{'aria-label':title},el('h2',{tabindex:'-1'},title),el('ul',{class:'news'},items.map(([glyph,name,text])=>
+    el('li',null,icon(glyph),el('div',null,el('b',null,name),el('p',null,text)))))));
+  const versions=el('nav',{'aria-label':T.versions},el('h2',null,T.versions),all.map(x=>
+    el('button',{type:'button','aria-current':x===r?'true':null,onclick:()=>{show(x);scrollTo(0,0)}},el('span',null,el('b',null,x.version),el('small',null,day(x.date))),x===all[0]&&el('em',null,T.latest_version))));
+  const list=el('div',{class:'list'},el('div',{class:'rail'},versions,el('div',{class:'jump'},r.sections.map(([title],i)=>textLink(title,()=>go(sections[i]))))),el('div',null,sections));
+  document.body.replaceChildren(el('main',{id:'release','aria-label':T.news},
+    el('header',null,lily(),el('b',null,'Lys'),button(T.skip,finish)),
+    el('div',{class:'hero'},el('h1',null,fmt(T.news_title,r.version)),el('time',{datetime:r.date},day(r.date)),
+      r.text.map(x=>el('p',null,x)),button(T.news_start,()=>go(list),{class:'main tall'})),
+    r.picture?.(),list,
+    el('footer',null,button(T.welcome_finish,finish,{class:'main tall'}))));
+  enter(document.querySelector('.hero'));
+}
+show(all[0]);
+receivers.theme=t=>{D.dark=t.dark;applyTheme(t)};
+</script>

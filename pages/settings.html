@@ -1,0 +1,698 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+const search=frame(T.settings,T.search_settings);
+let view='general';
+
+/* Adds the text that puts one setting back. It only shows once the setting has been changed. */
+function resets(row,unchanged,reset){
+  const back=textLink(T.reset_default,()=>{reset();draw()}),refresh=()=>back.hidden=unchanged();
+  row.querySelector('.l').append(back);
+  for(const e of ['input','change','click'])row.addEventListener(e,refresh);
+  row.refresh=refresh;refresh();
+  return row;
+}
+const setting=(key,row,value=v=>v)=>resets(row,()=>S[key]===D.defaults[key],()=>send(key,value(S[key]=D.defaults[key])));
+const ofSpace=(key,row)=>resets(row,()=>E[key]===D.defaultSpace[key],()=>{
+  E[key]=D.defaultSpace[key];applyTheme({dark:D.dark,...E});send(key,E[key]);
+});
+const sitesRow=row=>resets(row,()=>!S.allowed_sites.length,()=>{S.allowed_sites.forEach(h=>send('block_site',h));S.allowed_sites=[]});
+function allowedSites(){
+  const box=el('div');
+  const fill=()=>{
+    const sites=S.allowed_sites.map(h=>row(h,null,textLink(T.remove,()=>{S.allowed_sites=S.allowed_sites.filter(x=>x!==h);send('block_site',h);fill()})));
+    const note=sitesRow(row(T.allowed_sites_none,T.allowed_sites_hint));
+    if(sites.length)note.querySelector('b').remove();
+    box.replaceChildren(...sites,note);
+  };
+  fill();
+  box.words=fold(T.allowed_sites+' '+S.allowed_sites.join(' '));
+  return box;
+}
+
+function lightSites(){
+  const box=el('div');
+  const back=h=>{S.light_sites=S.light_sites.filter(x=>x!==h);send('darken_site',h)};
+  const fill=()=>box.replaceChildren(
+    resets(row(T.light_sites,T.light_sites_hint),()=>!S.light_sites.length,()=>S.light_sites.forEach(back)),
+    ...S.light_sites.map(h=>row(h,null,textLink(T.remove,()=>{back(h);fill()}))));
+  fill();box.words=fold(T.light_sites+' '+S.light_sites.join(' '));
+  return box;
+}
+
+/* Search engines. The app makes the same checks and changes when it receives them. */
+function engineRows(){
+  const box=el('div'),same=(a,b)=>a&&a.toLowerCase()===b.toLowerCase();
+  const list=v=>JSON.stringify(v.map(x=>[x.name,x.url,x.keyword]));
+  const renamed=(old,name)=>{
+    if(S.search_engine===old)S.search_engine=name||S.engines[0].name;
+    if(E.search_engine===old)E.search_engine=name;
+  };
+  const edit=x=>{
+    const field=(label,value,other)=>el('input',{type:'text',value,spellcheck:'false',autocomplete:'off','aria-label':label,...other});
+    const name=field(T.engine_name,x?.name||'',{maxlength:'40'}),keyword=field(T.engine_keyword,x?.keyword||'',{maxlength:'20'});
+    const url=field(T.engine_url,x?.url||'',{placeholder:'https://example.com/search?q=%s'});
+    const problem=el('p',{class:'error',role:'alert'});
+    const refuse=(box,text)=>{problem.textContent=text;box.focus();return false};
+    const accept=()=>{
+      const engine={name:name.value.trim(),url:url.value.trim(),keyword:keyword.value.trim()},others=S.engines.filter(y=>y!==x);
+      if(!engine.name)return refuse(name,'');
+      if(others.some(y=>same(y.name,engine.name)))return refuse(name,T.engine_name_used);
+      if(/\s/.test(engine.keyword)||others.some(y=>same(y.keyword,engine.keyword)))return refuse(keyword,T.engine_keyword_used);
+      if(!/^https?:\/\/[^/]/.test(engine.url)||!engine.url.includes('%s'))return refuse(url,T.engine_url_invalid);
+      send('save_engine',{old:x?.name||'',engine});
+      if(x){const old=x.name;Object.assign(x,engine);renamed(old,engine.name)}else S.engines.push(engine);
+      draw();
+    };
+    const line=(label,input)=>el('label',{class:'field'},label,input);
+    dialog(x?fmt(T.engine_edit,x.name):T.engine_add,el('div',{class:'fields'},line(T.engine_name,name),line(T.engine_keyword,keyword),line(T.engine_url,url),problem),T.save,accept);
+    name.focus();
+  };
+  const remove=x=>{S.engines=S.engines.filter(y=>y!==x);send('remove_engine',x.name);renamed(x.name,'');draw()};
+  const reset=()=>{
+    S.engines=D.defaults.engines.map(x=>({...x}));send('reset_engines');
+    for(const s of [S,E])if(s.search_engine&&!S.engines.some(x=>x.name===s.search_engine))s.search_engine=s===S?S.engines[0].name:'';
+  };
+  box.append(resets(row(T.engines,T.engines_hint,button(T.add,()=>edit())),()=>list(S.engines)===list(D.defaults.engines),reset),
+    ...S.engines.map(x=>row(x.name,[x.keyword,host(x.url)].filter(Boolean).join(' · '),el('div',{class:'actions'},
+      textLink(T.edit,()=>edit(x)),S.engines.length>1&&textLink(T.remove,()=>remove(x))))));
+  box.words=fold([T.engines,T.suggestions,...S.engines.map(x=>x.name)].join(' '));
+  return box;
+}
+
+/* Lists that the engine sends when their section opens */
+const permissions=el('div',null),installed=el('div',null),found=el('div',null);
+permissions.words=fold(T.permissions);installed.words=found.words=fold(T.extensions);
+function showPermissions(all){
+  const set=(p,allow)=>send('set_permission',{origin:p.origin,kind:p.kind,allow});
+  const sites=Map.groupBy(all.sort((a,b)=>host(a.origin).localeCompare(host(b.origin))),p=>p.origin);
+  const groups=[...sites].map(([origin,v])=>group(origin.startsWith('https://')?host(origin):origin,...v.map(p=>{
+    const state=el('select',{'aria-label':p.name,onchange:e=>set(p,e.target.value==='1')},
+      [['1',T.allowed],['0',T.blocked]].map(([v,t])=>{const o=el('option',{value:v},t);o.selected=(v==='1')===p.allowed;return o}));
+    return row(p.name,null,el('div',{class:'actions'},state,textLink(T.remove,()=>set(p,null))));
+  })));
+  groups.forEach(g=>g.classList.add('host'));
+  permissions.replaceChildren(...groups.length?[...groups,group(null,row(T.all_permissions,T.permissions_none_hint,button(T.remove_all,()=>all.forEach(p=>set(p,null)))))]
+    :[empty('\uE72E',T.permissions_none,T.permissions_none_hint)]);
+}
+let mine=D.extensions||[],others=null;
+function showExtensions(){
+  const update=x=>x.asks&&row(fmt(T.extension_asks,x.name),x.asks.join('. '),button(T.allow,()=>send('allow_update',{id:x.id})));
+  installed.replaceChildren(group(null,row(T.extension_store,T.extension_store_hint,button(T.open,()=>send('extension_store'))),
+    setting('update_extensions',row(T.extension_updates,T.extension_updates_hint,toggle('update_extensions')))),
+    mine.length?group(null,...mine.flatMap(x=>[row(x.name,x.version&&T.version+' '+x.version,el('div',{class:'actions'},
+    x.page&&x.enabled&&textLink(T.open,()=>send('open_extension',{id:x.id})),
+    textLink(T.remove,()=>send('remove_extension',{id:x.id})),
+    x.enabled&&round(x.pinned?'\uE735':'\uE734',x.pinned?T.extension_hide:T.extension_show,()=>send('pin_extension',{id:x.id}),x.pinned?'on':''),
+    el('input',{type:'checkbox',class:'switch',role:'switch','aria-label':x.name,checked:x.enabled,onchange:e=>send('enable_extension',{id:x.id,on:e.target.checked})}))),update(x)]))
+    :group(null,row(T.extensions_none,T.extensions_none_hint)));
+  const rest=(others||[]).filter(x=>!mine.some(y=>y.id===x.id));
+  found.replaceChildren(group(null,row(T.extensions_search,T.extensions_search_hint,others?null:button(T.look_for,()=>send('find_extensions'))),
+    ...others?rest.length?rest.map(x=>row(x.name,x.browser,button(T.add,e=>{e.currentTarget.disabled=true;send('add_extension',{id:x.id})}))):[row(T.extensions_found_none)]:[]));
+}
+showExtensions();
+
+/* Saved passwords. The app only sends the list once Windows Hello has recognized the user. */
+const vault=el('div',null);
+vault.words=fold(T.passwords_saved);
+let logins={total:0,list:null},relock=0;
+const loginRows=new Map,loginKey=x=>JSON.stringify([x.host,x.user]);
+function loginRow(x){
+  const account={host:x.host,user:x.user},secret=el('span',{class:'secret'},'\u2022'.repeat(8));
+  const eye=textLink(T.show,()=>{
+    if(secret.dataset.shown){delete secret.dataset.shown;secret.textContent='\u2022'.repeat(8);eye.textContent=T.show}
+    else send('show_login',account);
+  });
+  const r=row(x.host,x.user||T.no_user_name,el('div',{class:'actions'},secret,eye,textLink(T.copy,()=>send('copy_login',account)),
+    textLink(T.delete,()=>dialog(T.password_delete,el('p',null,[x.host,x.user].filter(Boolean).join(' · ')),T.delete,()=>send('delete_login',account),true))));
+  loginRows.set(loginKey(x),v=>{secret.textContent=v;secret.dataset.shown='1';eye.textContent=T.hide});
+  return r;
+}
+function showLogins(){
+  const {total,list,hello}=logins;
+  loginRows.clear();
+  if(!total)return vault.replaceChildren(empty('\uE8D7',T.passwords_none,T.passwords_none_hint));
+  if(!list)return vault.replaceChildren(group(T.passwords_saved,row(`${T.passwords_saved} (${number.format(total)})`,T.passwords_locked,button(T.show,()=>send('unlock_logins')))));
+  const rows=[...list].sort((a,b)=>a.host.localeCompare(b.host)||a.user.localeCompare(b.user)).map(loginRow),none=row(T.no_results);
+  const filter=el('input',{type:'search',placeholder:T.passwords_search,'aria-label':T.passwords_search,spellcheck:'false',autocomplete:'off'});
+  filter.oninput=()=>{const q=fold(filter.value.trim());rows.forEach(r=>r.hidden=!r.words.includes(q));none.hidden=rows.some(r=>!r.hidden)};
+  none.hidden=true;
+  vault.replaceChildren(group(`${T.passwords_saved} (${number.format(total)})`,
+    row(T.passwords_open,hello?T.passwords_open_hint:T.passwords_no_hello,el('div',{class:'actions'},
+      textLink(T.delete_all,()=>dialog(`${T.passwords_saved} (${number.format(total)})`,null,T.delete_all,()=>send('forget_passwords'),true)),
+      hello&&button(T.lock,()=>send('lock_logins')))),
+    el('label',{class:'search filter'},icon('\uE721'),filter),...rows,none));
+}
+showLogins();
+const neverSites=()=>S.no_password_sites.length>0&&group(T.password_never_sites,...S.no_password_sites.map(h=>{
+  const r=row(h,null,textLink(T.remove,()=>{S.no_password_sites=S.no_password_sites.filter(x=>x!==h);send('save_on_site',h);r.remove()}));
+  return r;
+}));
+/* Settings of the current space */
+const ofSpaceToggle=key=>el('input',{type:'checkbox',class:'switch',role:'switch',checked:E[key],onchange:e=>send(key,E[key]=e.target.checked)});
+const separate=()=>row(T.space_separate,T.space_separate_hint,ofSpaceToggle('separate'));
+const spaceEngine=()=>el('select',{onchange:e=>send('space_search',E.search_engine=e.target.value)},['',...S.engines.map(x=>x.name)].map(n=>{const o=el('option',{value:n},n||T.space_same);o.selected=n===E.search_engine;return o}));
+const spacePath=el('small',null,E.download_folder||T.space_same);
+let spaceFolderRow=null;
+function spaceFolder(){
+  const r=row(T.space_folder,' ',button(T.change_folder,()=>send('pick_space_folder')));
+  r.querySelector('small').replaceWith(spacePath);
+  return spaceFolderRow=resets(r,()=>!E.download_folder,()=>send('reset_space_folder'));
+}
+function lockRow(){
+  const box=el('input',{type:'checkbox',class:'switch',role:'switch',id:'locked',checked:E.locked,onchange:()=>{box.checked=E.locked;box.disabled=true;send('locked',!E.locked)}});
+  return resets(row(T.space_lock,T.space_lock_hint,box),()=>!E.locked,()=>send('locked',false));
+}
+function spaceSites(){
+  const box=el('div'),field=el('input',{type:'text',placeholder:T.address,'aria-label':T.address,spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')add()}});
+  const add=()=>{if(field.value.trim())send('add_site',field.value.trim());field.value='';field.focus()};
+  const fill=()=>box.replaceChildren(resets(row(T.space_sites,T.space_sites_hint,el('div',{class:'actions'},field,button(T.add,add))),()=>!E.sites.length,()=>{E.sites.forEach(x=>send('remove_site',x));E.sites=[]}),
+    ...E.sites.map(x=>row(x,null,textLink(T.remove,()=>{E.sites=E.sites.filter(y=>y!==x);send('remove_site',x);fill()}))));
+  receivers.sites=v=>{E.sites=v;fill()};
+  fill();box.words=fold(T.space_sites+' '+E.sites.join(' '));
+  return box;
+}
+function openTypes(){
+  const box=el('div'),field=el('input',{type:'text',placeholder:'pdf','aria-label':T.open_types,spellcheck:'false',maxlength:'14',onkeydown:e=>{if(e.key==='Enter')add()}});
+  const add=()=>{if(field.value.trim())send('add_open_type',field.value.trim());field.value='';field.focus()};
+  const remove=x=>{S.open_types=S.open_types.filter(y=>y!==x);send('remove_open_type',x)};
+  const fill=()=>box.replaceChildren(resets(row(T.open_types,T.open_types_hint,el('div',{class:'actions'},field,button(T.add,add))),()=>!S.open_types.length,()=>S.open_types.forEach(remove)),
+    ...S.open_types.map(x=>row('.'+x,null,textLink(T.remove,()=>{remove(x);fill()}))));
+  receivers.open_types=v=>{S.open_types=v.types;if(v.refused)toast(T.open_type_refused);fill()};
+  fill();box.words=fold(T.open_types+' '+S.open_types.join(' '));
+  return box;
+}
+function colorRows(){
+  const box=el('div'),save=()=>send('colors',E.colors);
+  const fill=()=>box.replaceChildren(
+    resets(row(T.theme_colors,T.theme_colors_hint,E.colors.length<2&&button(T.add,()=>{E.colors.push((E.colors.at(-1)??E.hue)+70>360?E.hue/2:(E.colors.at(-1)??E.hue)+70);save();fill()})),()=>!E.colors.length,()=>{E.colors=[];save()}),
+    ...E.colors.map((h,i)=>row(fmt(T.theme_color,number.format(i+2)),null,el('div',{class:'actions'},
+      el('input',{type:'range',min:'0',max:'360',value:h,'aria-label':fmt(T.theme_color,number.format(i+2)),style:'--track:linear-gradient(90deg in oklch longer hue,oklch(.75 .1 0),oklch(.75 .1 360))',oninput:e=>{E.colors[i]=+e.target.value;save()}}),
+      textLink(T.remove,()=>{E.colors.splice(i,1);save();fill()})))));
+  fill();box.words=fold(T.theme_colors);
+  return box;
+}
+
+/* Buttons of the toolbar, in order, then those left out */
+function toolbarRows(){
+  const box=el('div'),known=new Map(D.buttons.map(([key,glyph,name])=>[key,[glyph,name]]));
+  const save=()=>{send('toolbar',S.toolbar);fill()};
+  const move=(i,d)=>{const [x]=S.toolbar.splice(i,1);S.toolbar.splice(i+d,0,x);save()};
+  const line=(key,i)=>{
+    const [glyph,name]=known.get(key),on=i>=0;
+    const r=row(name,null,el('div',{class:'actions'},
+      on&&i>0&&round('\uE70E',T.move_up,()=>move(i,-1)),on&&i<S.toolbar.length-1&&round('\uE70D',T.move_down,()=>move(i,1)),
+      key!=='address'&&el('input',{type:'checkbox',class:'switch',role:'switch','aria-label':name,checked:on,onchange:()=>{if(on)S.toolbar.splice(i,1);else S.toolbar.push(key);save()}})),{class:'tool'});
+    r.prepend(icon(glyph));
+    return r;
+  };
+  const fill=()=>{
+    S.toolbar=S.toolbar.filter(k=>known.has(k));
+    box.replaceChildren(resets(row(T.toolbar_buttons,T.toolbar_buttons_hint),()=>String(S.toolbar)===String(D.defaults.toolbar),()=>{S.toolbar=[...D.defaults.toolbar];save()}),
+      ...S.toolbar.map(line),...[...known.keys()].filter(k=>!S.toolbar.includes(k)).map(k=>line(k,-1)));
+  };
+  fill();box.words=fold([T.toolbar_buttons,...D.buttons.map(x=>x[2])].join(' '));
+  return box;
+}
+function panelRows(){
+  const box=el('div'),field=el('input',{type:'text',placeholder:'https://','aria-label':T.address,spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')add()}});
+  const add=()=>{if(field.value.trim())send('add_panel',field.value.trim());field.value='';field.focus()};
+  const fill=()=>box.replaceChildren(resets(row(T.web_panels,T.web_panels_hint,el('div',{class:'actions'},field,button(T.add,add))),()=>!S.panels.length,()=>S.panels.forEach(p=>send('remove_panel',p.url))),
+    ...S.panels.map((p,i)=>row(p.name,p.url,el('div',{class:'actions'},i>0&&round('\uE70E',T.move_up,()=>send('raise_panel',p.url)),i<S.panels.length-1&&round('\uE70D',T.move_down,()=>send('lower_panel',p.url)),
+      textLink(T.remove,()=>send('remove_panel',p.url))))));
+  receivers.panels=v=>{S.panels=v;fill()};
+  fill();box.words=fold(T.web_panels);
+  return box;
+}
+
+/* Web pages */
+const languageName=code=>{const n=new Intl.DisplayNames(D.language,{type:'language'}).of(code);return n[0].toLocaleUpperCase(D.language)+n.slice(1)};
+function spellingRows(){
+  const own=D.language.split('-')[0],codes=D.dictionaries.filter(c=>c.split('-')[0]!==own);
+  const list=[['',T.spelling_add],...codes.map(c=>[c,languageName(c)]).sort((a,b)=>a[1].localeCompare(b[1]))];
+  return setting('spelling',row(T.spelling,T.spelling_hint,choice('spelling',list)));
+}
+function zoomRows(){
+  const box=el('div'),reset=site=>{delete S.zooms[site];send('reset_zoom',site)};
+  const fill=()=>box.replaceChildren(resets(row(T.zooms,T.zooms_hint),()=>!Object.keys(S.zooms).length,()=>Object.keys(S.zooms).forEach(reset)),
+    ...Object.entries(S.zooms).map(([site,v])=>row(site,Math.round(v*100)+' %',textLink(T.remove,()=>{reset(site);fill()}))));
+  fill();box.words=fold(T.zooms+' '+Object.keys(S.zooms).join(' '));
+  return box;
+}
+function siteApps(){
+  const box=el('div');
+  const fill=()=>box.replaceChildren(row(T.site_apps,T.site_apps_hint),
+    ...S.site_apps.map(a=>row(a.name,host(a.url),textLink(T.remove,()=>{S.site_apps=S.site_apps.filter(x=>x!==a);send('remove_site_app',a.url);fill()}))));
+  fill();box.words=fold([T.site_apps,...S.site_apps.map(a=>a.name)].join(' '));
+  return box;
+}
+/* Lists of the blocker, tracking and connection */
+function blockLanguages(){
+  const box=el('div'),now=()=>S.block_languages||D.usualLanguages;
+  const save=v=>{send('block_languages',S.block_languages=v);fill()};
+  const fill=()=>{
+    const left=D.blockLanguages.filter(l=>!now().includes(l)).map(l=>[l,languageName(l)]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const add=el('select',{'aria-label':T.block_languages_add,onchange:e=>save([...now(),e.target.value])},[['',T.block_languages_add],...left].map(([v,t])=>el('option',{value:v},t)));
+    box.replaceChildren(resets(row(T.block_languages,T.block_languages_hint,left.length>0&&add),()=>!S.block_languages,()=>save(null)),
+      ...now().map(l=>row(languageName(l),null,textLink(T.remove,()=>save(now().filter(x=>x!==l))))));
+  };
+  fill();box.words=fold([T.block_languages,...now().map(languageName)].join(' '));
+  return box;
+}
+function blockLists(){
+  const box=el('div'),field=el('input',{type:'text',placeholder:'https://','aria-label':T.block_lists,spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')add()}});
+  const add=()=>{if(field.value.trim())send('add_block_list',field.value.trim());field.focus()};
+  const remove=u=>{S.block_lists=S.block_lists.filter(x=>x!==u);send('remove_block_list',u)};
+  const fill=()=>box.replaceChildren(resets(row(T.block_lists,T.block_lists_hint,el('div',{class:'actions'},field,button(T.add,add))),()=>!S.block_lists.length,()=>S.block_lists.forEach(remove)),
+    ...S.block_lists.map(u=>row(host(u),u,textLink(T.remove,()=>{remove(u);fill()}))));
+  receivers.block_lists=v=>{S.block_lists=v.lists;if(v.refused)return toast(T.block_list_refused);field.value='';fill()};
+  fill();box.words=fold(T.block_lists+' '+S.block_lists.join(' '));
+  return box;
+}
+function ownRules(){
+  const text=el('textarea',{rows:'6',spellcheck:'false','aria-label':T.own_rules,value:S.own_rules,onchange:()=>send('own_rules',S.own_rules=text.value)});
+  const r=setting('own_rules',row(T.own_rules,T.own_rules_hint));
+  r.classList.add('tall');r.append(text);
+  return r;
+}
+function hiddenElements(){
+  const box=el('div'),show=h=>{delete S.hidden[h];send('unhide',h)};
+  const fill=()=>box.replaceChildren(resets(row(T.hidden_elements,T.hidden_elements_hint),()=>!Object.keys(S.hidden).length,()=>Object.keys(S.hidden).forEach(show)),
+    ...Object.entries(S.hidden).map(([h,v])=>row(h,v.join(', '),textLink(T.remove,()=>{show(h);fill()}))));
+  fill();box.words=fold([T.hidden_elements,...Object.keys(S.hidden)].join(' '));
+  return box;
+}
+function clearOnClose(){
+  const kinds=[['history',T.history],['downloads',T.downloads],['cookies',T.cookies],['cache',T.cache]];
+  const pick=([k,name])=>{const box=el('input',{type:'checkbox',checked:S.clear_on_close.includes(k),onchange:()=>{S.clear_on_close=kinds.map(x=>x[0]).filter(x=>x===k?box.checked:S.clear_on_close.includes(x));send('clear_on_close',S.clear_on_close)}});return el('label',{class:'check'},box,name)};
+  return resets(row(T.clear_on_close,T.clear_on_close_hint,el('div',{class:'actions checks'},kinds.map(pick))),()=>!S.clear_on_close.length,()=>send('clear_on_close',S.clear_on_close=[]));
+}
+const restartRow=row(T.restart_needed,T.restart_hint_tabs,button(T.restart_action,()=>send('restart'),{class:'main'}));
+const showRestart=on=>restartRow.hidden=!on;
+showRestart(D.restart);receivers.restart=showRestart;
+function connectionRows(){
+  const box=el('div');
+  // The field only shows with the choice that needs it.
+  const field=(key,placeholder,label)=>row(label,null,el('input',{type:'text',value:S[key],placeholder,spellcheck:'false',onchange:e=>send(key,S[key]=e.target.value.trim())}),{class:'sub'});
+  const fill=()=>{
+    const dns=setting('dns',row(T.dns,T.dns_hint,choice('dns',[['',T.dns_system],['cloudflare','Cloudflare'],['quad9','Quad9'],['mullvad','Mullvad'],['adguard','AdGuard'],['google','Google'],['custom',T.dns_custom]])));
+    const proxy=setting('proxy_mode',row(T.proxy,T.proxy_hint,choice('proxy_mode',[['',T.dns_system],['none',T.proxy_none],['manual',T.proxy_manual],['script',T.proxy_script]])));
+    for(const r of [dns,proxy])r.querySelector('select').addEventListener('change',()=>setTimeout(fill));
+    box.replaceChildren(...[dns,S.dns==='custom'&&field('dns_url','https://example.com/dns-query',T.dns_custom),
+      proxy,S.proxy_mode==='manual'&&field('proxy','127.0.0.1:8080, socks5://127.0.0.1:1080',T.proxy_manual),
+      S.proxy_mode==='script'&&field('proxy_script','https://example.com/proxy.pac',T.proxy_script)].filter(Boolean));
+  };
+  fill();box.words=fold([T.dns,T.proxy,T.dns_hint].join(' '));
+  return box;
+}
+function awakeSites(){
+  const box=el('div'),field=el('input',{type:'text',placeholder:'example.com','aria-label':T.address,spellcheck:'false',onkeydown:e=>{if(e.key==='Enter')add()}});
+  const add=()=>{if(field.value.trim())send('add_awake',field.value.trim());field.value='';field.focus()};
+  const remove=h=>{S.awake_sites=S.awake_sites.filter(x=>x!==h);send('remove_awake',h)};
+  const fill=()=>box.replaceChildren(resets(row(T.awake_sites,T.awake_sites_hint,el('div',{class:'actions'},field,button(T.add,add))),()=>!S.awake_sites.length,()=>S.awake_sites.forEach(remove)),
+    ...S.awake_sites.map(h=>row(h,null,textLink(T.remove,()=>{remove(h);fill()}))));
+  receivers.awake_sites=v=>{S.awake_sites=v;fill()};
+  fill();box.words=fold(T.awake_sites+' '+S.awake_sites.join(' '));
+  return box;
+}
+
+/* New tab page */
+let homePreview=null;
+function homeBackground(){
+  const picture=S.home_background==='picture',small=el('img',{class:'small on',alt:'',hidden:!picture||!homePreview});
+  if(homePreview)small.src=homePreview;
+  if(picture&&homePreview==null){homePreview='';send('home_preview')}
+  receivers.home_preview=v=>{homePreview=v;small.src=v;small.hidden=false};
+  const color=el('input',{type:'color',class:/^#/.test(S.home_background)?'on':'',value:/^#/.test(S.home_background)?S.home_background:'#7a4a66','aria-label':T.home_color,title:T.home_color,oninput:e=>{send('home_background',S.home_background=e.target.value);color.classList.add('on');small.hidden=true}});
+  receivers.home_background=v=>{if(v==null)return toast(T.home_picture_invalid);S.home_background=v;draw()};
+  return setting('home_background',row(T.home_background,T.home_background_hint,el('div',{class:'actions'},small,color,button(T.home_choose,()=>send('pick_home_picture')))));
+}
+function homeSites(){
+  const box=el('div');
+  const save=list=>{D.homeSites={...D.homeSites,own:true,list};send('home_sites',list);fill()};
+  const edit=i=>{
+    const x=D.homeSites.list[i];
+    const title=el('input',{type:'text',value:x?.title||'',maxlength:'80'}),url=el('input',{type:'text',value:x?.url||'',placeholder:'https://',spellcheck:'false'}),problem=el('p',{class:'error',role:'alert'});
+    dialog(x?T.edit_site:T.add_site,el('div',{class:'fields'},el('label',{class:'field'},T.address,url),el('label',{class:'field'},T.title,title),problem),T.save,()=>{
+      let address=url.value.trim();if(address&&!/^https?:\/\//i.test(address))address='https://'+address;
+      if(!URL.canParse(address)||!/\.|^localhost$/.test(new URL(address).hostname)){problem.textContent=T.site_invalid;url.focus();return false}
+      const list=[...D.homeSites.list],site={...x,url:address,title:title.value.trim()};
+      if(x)list[i]=site;else list.push(site);
+      save(list);
+    });
+    url.focus();
+  };
+  const move=(i,d)=>{const list=[...D.homeSites.list],[x]=list.splice(i,1);list.splice(i+d,0,x);save(list)};
+  const fill=()=>{
+    const {list,max}=D.homeSites;
+    box.replaceChildren(resets(row(T.home_shortcuts,T.home_shortcuts_hint,button(T.add,()=>edit(-1),{disabled:list.length>=max})),()=>!D.homeSites.own,()=>send('home_sites',null)),
+      ...list.map((x,i)=>row(x.title||host(x.url),x.url,el('div',{class:'actions'},
+        i>0&&round('\uE70E',T.move_up,()=>move(i,-1)),i<list.length-1&&round('\uE70D',T.move_down,()=>move(i,1)),
+        textLink(T.edit,()=>edit(i)),textLink(T.remove,()=>save(list.filter((_,k)=>k!==i)))))));
+  };
+  receivers.home_sites=v=>{D.homeSites=v;fill()};
+  fill();box.words=fold(T.home_shortcuts);
+  return box;
+}
+function translationRows(){
+  const box=el('div');
+  const fill=()=>box.replaceChildren(row(T.translate_languages,T.translate_languages_hint),
+    ...D.translations.map(x=>row(languageName(x.from)+' \u2192 '+languageName(x.to),size(x.size),textLink(T.remove,()=>{D.translations=D.translations.filter(y=>y!==x);send('remove_language',x.from+'_'+x.to);fill()}))));
+  receivers.translations=v=>{D.translations=v;fill()};
+  fill();box.words=fold(T.translate_languages);
+  return box;
+}
+
+/* Shortcuts */
+let commands=D.shortcuts,recording=null;
+const stopRecording=()=>{if(!recording)return;recording.remove();recording=null;send('record',false)};
+function commandRow(c){
+  const names=c.keys?c.keys.split('+').map((k,i,all)=>k||(i===all.length-1?'+':'')).filter(Boolean).map(k=>keyNames[k]||k):[T.shortcut_none];
+  const change=textLink(T.shortcut_change,()=>{
+    const again=recording?.owner===change;stopRecording();if(again)return;
+    recording=el('small',{class:'record',role:'status'},`${T.shortcut_press}. ${T.shortcut_hint}`);
+    recording.owner=change;recording.command=c.name;
+    r.querySelector('.l').append(recording);send('record',true);
+  });
+  const r=resets(row(c.label,null,el('div',{class:'actions'},c.keys?keys(...names):el('span',{class:'none'},...names),change),{class:'key',words:names.join(' ')}),()=>!c.changed,()=>send('set_shortcut',{name:c.name,keys:null}));
+  return r;
+}
+addEventListener('keydown',e=>{
+  if(!recording)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const name=recording.command,plain=!e.ctrlKey&&!e.altKey&&!e.shiftKey;
+  if(['Control','Shift','Alt','AltGraph','Meta'].includes(e.key)||e.repeat)return;
+  if(plain&&e.key==='Escape')return stopRecording();
+  if(plain&&e.key==='Delete'){stopRecording();return send('set_shortcut',{name,keys:''})}
+  send('try_shortcut',{name,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,key:e.keyCode});
+},true);
+addEventListener('blur',stopRecording);
+addEventListener('pointerdown',e=>{if(recording&&e.target!==recording.owner)stopRecording()});
+receivers.shortcut_tried=v=>{
+  if(!v.usable)return toast(T.shortcut_unusable);
+  stopRecording();
+  const accept=()=>send('set_shortcut',{name:v.name,keys:v.keys}),shown=v.keys.split('+').map(k=>keyNames[k]||k).join(' + ');
+  if(!v.other&&!v.page)return accept();
+  dialog(T.shortcut_used,el('p',null,v.other?fmt(T.shortcut_used_by,shown,v.other):fmt(T.shortcut_used_page,shown)),T.replace,accept);
+};
+receivers.shortcuts=v=>{commands=v;draw()};
+
+/* What a section asks for when it opens */
+const asks={permissions:'permissions',extensions:'extensions',passwords:'logins'};
+function opened(id){
+  if(asks[id])send(asks[id]);
+  if(id==='account'&&account.name){ask('devices');ask('shares')}
+}
+const folder=el('small',null,D.folder||'');
+let folderRow=null;
+
+/* Profiles */
+let people=D.profiles;
+const profiles=el('section',{class:'group'});
+function showProfiles(){
+  const name=el('input',{type:'text',maxlength:'40',placeholder:T.profile_name,'aria-label':T.profile_name});
+  const add=()=>{if(name.value.trim()){send('add_profile',name.value);name.value=''}else name.focus()};
+  name.onkeydown=e=>{if(e.key==='Enter')add()};
+  const line=p=>{
+    const title=el('input',{type:'text',maxlength:'40',value:p.name,'aria-label':T.profile_name,onchange:()=>title.value.trim()?send('rename_profile',{folder:p.folder,name:title.value}):title.value=p.name});
+    const remove=()=>dialog(T.profile_remove,el('p',null,fmt(T.profile_remove_text,p.name)),T.delete,()=>send('remove_profile',p.folder),true);
+    return row(p.name,p.current?T.profile_current:p.open?T.profile_open:null,el('div',{class:'actions'},
+      !p.current&&textLink(T.open,()=>send('open_profile',p.folder)),title,
+      p.folder&&!p.current&&!p.open&&round('\uE74D',T.profile_remove,remove)));
+  };
+  profiles.replaceChildren(row(T.profiles,T.profiles_hint),...people.map(line),row(T.profile_add,null,el('div',{class:'actions'},name,button(T.add,add))));
+}
+showProfiles();
+receivers.profiles=v=>{people=v;showProfiles()};
+receivers.profile_busy=()=>toast(T.profile_busy);
+
+/* Account. The app sends its state, then the list of computers and links once they are asked for. */
+let account=D.account,computers=null,links=null,waiting=null;
+const accountBox=el('div',null);
+accountBox.words=fold([T.account,T.account_about,T.account_create,T.account_sign_in,T.account_devices,T.account_shares].join(' '));
+const ask=(what,o)=>send('account',{do:what,...o});
+const reason=why=>why==='short'?fmt(T.account_short,number.format(account.minimum)):why!=='server'&&T['account_'+why]||T.account_failed;
+/* A dialog that stays open until the server has accepted what was typed. */
+function accountDialog(title,label,what,fields,text,danger){
+  const problem=el('p',{class:'error',role:'alert'}),inputs=Object.fromEntries(fields.map(([id,name,o])=>[id,el('input',{type:'password',autocomplete:'off',spellcheck:'false',...o})]));
+  const lines=fields.map(([id,name,o])=>el('label',{class:'field'},name,inputs[id],o?.hint&&el('small',null,o.hint)));
+  const refuse=(why,input)=>{problem.textContent=why;input?.focus();return false};
+  const d=dialog(title,el('div',{class:'fields'},text&&el('p',null,text),...lines,problem),label,()=>{
+    const v=Object.fromEntries(Object.entries(inputs).map(([id,x])=>[id,id.startsWith('password')||id==='old'||id==='new'||id==='again'?x.value:x.value.trim()]));
+    const empty=Object.keys(inputs).find(id=>!v[id]);
+    if(empty)return refuse('',inputs[empty]);
+    if('again' in v&&v.again!==(v.new??v.password))return refuse(T.account_password_differs,inputs.again);
+    if('again' in v&&[...v.again].length<account.minimum)return refuse(reason('short'),inputs.new||inputs.password);
+    delete v.again;
+    problem.textContent='';main.disabled=true;
+    waiting={what,refuse:why=>{main.disabled=false;refuse(reason(why))},accept:()=>{waiting=null;d.close()}};
+    ask(what,v);
+    return false;
+  },danger);
+  const main=d.querySelector('.main');
+  Object.values(inputs).find(x=>!x.value)?.focus();
+}
+const nameField=()=>['name',T.account_name,{type:'text',maxlength:'32',hint:T.account_name_hint}];
+/* Only until Lys knows the address of its server by itself. */
+const serverField=()=>['server',T.account_server,{type:'text',placeholder:'https://'}];
+const join=(what,title,...fields)=>accountDialog(title,title,what,[...account.server?[]:[serverField()],...fields]);
+function showRecovery(key){
+  const d=dialog(T.account_recovery,[el('p',null,T.account_recovery_text),el('p',{class:'recovery',dir:'ltr'},key),
+    textLink(T.copy,()=>copy(key))],T.account_recovery_done,()=>{});
+  // Nothing but the button closes it, because the key does not come back.
+  d.querySelector('.quiet').remove();d.oncancel=e=>e.preventDefault();d.onpointerdown=null;
+}
+function showAccount(){
+  const when=t=>moment.format(t*1000);
+  if(!account.name)return accountBox.replaceChildren(group(null,
+    row(T.account_about,T.account_about_hint,el('div',{class:'actions'},
+      textLink(T.account_create,()=>join('create',T.account_create,nameField(),['password',T.account_password],['again',T.account_password_again])),
+      button(T.account_sign_in,()=>join('sign_in',T.account_sign_in,nameField(),['password',T.account_password])))),
+    account.error&&row(reason(account.error)),
+    row(T.account_recover,null,textLink(T.account_recovery,()=>join('recover',T.account_recover,nameField(),['recovery',T.account_recovery,{type:'text'}],['password',T.account_password_new],['again',T.account_password_again])))));
+  const pick=(key,name,hint)=>row(name,hint,el('input',{type:'checkbox',class:'switch',role:'switch',checked:account.choices[key],onchange:e=>{account.choices[key]=e.target.checked;ask('choices',{choices:account.choices})}}));
+  accountBox.replaceChildren(
+    group(null,row(fmt(T.account_signed,account.name),account.error?reason(account.error):account.time?fmt(T.account_synced,when(account.time)):T.account_syncing,
+      el('div',{class:'actions'},textLink(T.account_sign_out,()=>dialog(T.account_sign_out,el('p',null,T.account_sign_out_text),T.account_sign_out,()=>ask('sign_out'))),
+        button(T.account_sync_now,e=>{e.currentTarget.disabled=true;ask('sync')})))),
+    group(T.account_what,pick('favorites',T.favorites),pick('tabs',T.account_tabs),pick('open',T.account_open,T.account_open_hint),
+      pick('history',T.history,account.held&&T.account_history_held),pick('settings',T.settings)),
+    group(T.account_devices,...(computers||[]).map(x=>row(x.name||T.account_device_unknown,x.current?T.account_device_current:fmt(T.account_device_seen,when(x.seen)),
+      !x.current&&textLink(T.account_sign_out,()=>ask('remove_device',{device:x.id}))))),
+    group(T.account_shares,...(links?.length?links.map(x=>row(x.name||T.account_shares,fmt(T.account_share_until,when(x.expires)),textLink(T.delete,()=>ask('remove_share',{id:x.id})))):[row(T.account_shares_none)])),
+    group(null,row(T.account_change_password,T.account_change_password_hint,button(T.edit,()=>accountDialog(T.account_change_password,T.save,'password',[['old',T.account_password_old],['new',T.account_password_new],['again',T.account_password_again]]))),
+      row(T.account_delete,T.account_delete_hint,button(T.delete,()=>accountDialog(T.account_delete,T.delete,'delete',[['password',T.account_password]],T.account_delete_hint,true),{class:'danger'}))));
+}
+receivers.account=v=>{
+  const entered=v.name&&!account.name;
+  account=v;
+  if(!v.name)computers=links=null;
+  showAccount();
+  if(entered&&view==='account'){ask('devices');ask('shares')}
+};
+receivers.account_devices=v=>{computers=v;showAccount()};
+receivers.account_shares=v=>{links=v;showAccount()};
+receivers.account_answer=v=>{
+  if(v.error)return waiting?.what===v.do?waiting.refuse(v.error):toast(reason(v.error));
+  if(waiting?.what===v.do)waiting.accept();
+  if(v.do==='password'){toast(T.account_password_changed);ask('devices')}
+  if(v.recovery)showRecovery(v.recovery);
+};
+
+/* Backups */
+const moment=new Intl.DateTimeFormat(lang,{dateStyle:'long',timeStyle:'short'});
+receivers.backups=v=>{
+  let text=null;
+  const which=el('select',null,v.map(b=>el('option',{value:b.name},[moment.format(b.time*1000),T.tabs+' '+number.format(b.tabs),T.favorites+' '+number.format(b.favorites)].join(' \u00b7 '))));
+  const own=el('option',{value:''}),list=el('label',{class:'field'},T.restore_which,which);
+  const file=el('input',{type:'file',accept:'.json',hidden:true,onchange:async()=>{
+    const f=file.files[0];if(!f)return;
+    text=await f.text();own.textContent=f.name;which.append(own);which.value='';list.hidden=false;
+  }});
+  list.hidden=!v.length;
+  dialog(T.restore,[el('p',null,T.restore_text),list,file,textLink(T.restore_file,()=>file.click())],T.restore_go,()=>{
+    if(!which.value&&text==null){file.click();return false}
+    send('restore',which.value?{name:which.value}:{text});
+  });
+};
+receivers.restore_refused=()=>toast(T.restore_refused,null,7000);
+
+/* Report of a problem. Nothing leaves the computer from here. */
+function report(){
+  const said=el('textarea',{rows:'4',placeholder:T.report_example}),facts=el('textarea',{rows:'7',spellcheck:'false',dir:'ltr',value:D.report});
+  const text=()=>said.value.trim()+'\n\n'+facts.value.trim()+'\n',to=D.publisher.contact;
+  dialog(T.report,[el('label',{class:'field'},T.report_what,said),el('label',{class:'field'},T.report_details,facts),
+    el('p',{class:'note'},to?fmt(T.report_to,to):T.report_note),textLink(T.report_save,()=>saveFile('lys-report.txt','text/plain',text()))],T.copy,()=>{
+      // The dialog has to close first: nothing under it can be selected.
+      const v=text();setTimeout(()=>{copy(v);toast(T.report_copied)},60);
+    });
+}
+
+const sections={
+  general:['\uE713',T.general,()=>[
+    group(null,importRow()),
+    group(null,
+      setting('startup',row(T.startup,T.startup_hint,choice('startup',[['restore',T.startup_restore],['new',T.startup_new]]))),
+      setting('home_page',row(T.home_page,T.home_page_hint,el('input',{type:'text',value:S.home_page,placeholder:'https://',spellcheck:'false',onchange:e=>send('home_page',S.home_page=e.target.value.trim())}))),
+      setting('search_engine',row(T.search_engine,T.search_engine_hint,choice('search_engine',S.engines.map(x=>[x.name,x.name])))),
+      setting('suggestions',row(T.suggestions,T.suggestions_hint,toggle('suggestions'))),
+      setting('show_frequent',row(T.show_frequent,T.show_frequent_hint,toggle('show_frequent'))),
+      setting('language',row(T.language,T.language_hint,choice('language',[['',T.language_auto],...D.languages]),{words:D.languages.map(x=>x[1]).join(' ')})),
+      D.oldLanguage&&row(T.old_language,T.old_language_hint,button(T.reload_tabs,()=>send('restart_engine')))),
+    group(null,engineRows())]],
+  appearance:['\uE790',T.appearance,()=>[
+    group(null,
+      setting('theme',themeRow()),
+      setting('force_dark',row(T.force_dark,T.force_dark_hint,toggle('force_dark'))),
+      lightSites(),
+      setting('tabs_top',tabsRow(),String),
+      setting('sidebar_right',row(T.sidebar_side,T.sidebar_side_hint,choice('sidebar_right',[[false,T.side_left],[true,T.side_right]],v=>v==='true'))),
+      setting('compact',row(T.compact,T.compact_hint,choice('compact',[['',T.compact_none],['sidebar',T.compact_sidebar],['toolbar',T.toolbar],['both',T.compact_both]]))),
+      setting('single_toolbar',row(T.single_toolbar,T.single_toolbar_hint,toggle('single_toolbar'))),
+      setting('transparent',row(T.transparent,T.transparent_hint,toggle('transparent'))),
+      setting('text_size',row(T.text_size,T.text_size_hint,choice('text_size',[90,100,110,125,150].map(n=>[n,n+' %']),Number))),
+      setting('show_favorites',row(T.favorites_bar,T.favorites_bar_hint,toggle('show_favorites')))),
+    group(T.current_space,
+      ofSpace('name',row(T.name,T.current_space_hint,el('input',{type:'text',maxlength:'40',value:E.name,oninput:e=>send('name',E.name=e.target.value)}))),
+      ofSpace('icon',row(T.icon,null,el('div',{class:'glyphs'},D.icons.map((g,i)=>{const b=round(g,T.icon+' '+(i+1),()=>{E.icon=i;send('icon',i);b.parentNode.childNodes.forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(i===E.icon));return b})))),
+      ofSpace('hue',hueRow()),
+      ofSpace('intensity',row(T.intensity,T.intensity_hint,slider('intensity',180,'linear-gradient(90deg,oklch(.75 0 var(--h)),oklch(.75 .14 var(--h)))'))),
+      colorRows(),
+      ofSpace('grain',row(T.grain,T.grain_hint,slider('grain',100,'var(--softer)'))))]],
+  home:['\uE80F',T.new_tab,()=>[group(null,homeBackground()),group(null,homeSites())]],
+  spaces:['\uE8A9',T.spaces,()=>[
+    group(E.name||T.current_space,
+      resets(separate(),()=>!E.separate,()=>send('separate',E.separate=false)),
+      resets(row(T.space_search,null,spaceEngine()),()=>!E.search_engine,()=>send('space_search',E.search_engine='')),
+      resets(row(T.own_favorites,T.own_favorites_hint,ofSpaceToggle('own_favorites')),()=>!E.own_favorites,()=>send('own_favorites',E.own_favorites=false)),
+      spaceFolder(),lockRow()),
+    group(null,spaceSites())]],
+  toolbar:['\uE75D',T.toolbar,()=>[group(null,toolbarRows()),group(null,panelRows())]],
+  privacy:['\uEA18',T.privacy,()=>[
+    group(null,
+      setting('blocker',row(T.blocker,T.blocker_hint,toggle('blocker'))),
+      row(T.clear_data,T.clear_data_hint,button(T.clear_open,clearData),{words:[T.cookies,T.cache,T.history].join(' ')}),
+      clearOnClose()),
+    group(T.block_more,
+      setting('block_cookie_notices',row(T.block_cookie_notices,T.block_cookie_notices_hint,toggle('block_cookie_notices'))),
+      setting('block_annoyances',row(T.block_annoyances,T.block_annoyances_hint,toggle('block_annoyances'))),
+      blockLanguages(),blockLists(),ownRules(),hiddenElements()),
+    group(T.allowed_sites,allowedSites()),
+    group(T.tracking,
+      setting('clean_links',row(T.clean_links,T.clean_links_hint,toggle('clean_links'))),
+      setting('other_cookies',row(T.other_cookies,T.other_cookies_hint,choice('other_cookies',[['allow',T.other_cookies_allow],['trackers',T.other_cookies_trackers],['all',T.other_cookies_all]]))),
+      setting('gpc',row(T.gpc,T.gpc_hint,toggle('gpc'))),
+      setting('fingerprint',row(T.fingerprint,T.fingerprint_hint,toggle('fingerprint')))),
+    group(T.connection,connectionRows()),
+    group(null,restartRow),
+    group(T.security,
+      setting('https_only',row(T.https_only,T.https_only_hint,toggle('https_only'))),
+      setting('smartscreen',row(T.smartscreen,T.smartscreen_hint,toggle('smartscreen')))),
+    group(T.your_data,
+      row(T.export_data,T.export_data_hint,button(T.export_action,exportData)),
+      setting('backups',row(T.auto_backup,T.auto_backup_hint,toggle('backups'))),
+      row(T.restore,T.restore_hint,button(T.restore_action,()=>send('backups'))),
+      row(T.erase_data,T.erase_data_hint,button(T.erase_action,eraseData,{class:'danger'}))),
+    group(T.forms,
+      setting('autofill',row(T.autofill,T.autofill_hint,toggle('autofill'))))]],
+  account:['\uE753',T.account,()=>[accountBox]],
+  profiles:['\uE77B',T.profiles,()=>[profiles]],
+  passwords:['\uE8D7',T.passwords_title,()=>[
+    group(null,
+      setting('passwords',row(T.passwords,T.passwords_hint,toggle('passwords'))),
+      row(T.passwords_file,T.passwords_file_hint,button(T.choose_file,()=>send('pick_passwords')),{words:'csv'})),
+    vault,neverSites()].filter(Boolean)],
+  permissions:['\uE72E',T.permissions,()=>[permissions]],
+  extensions:['\uEA86',T.extensions,()=>[installed,found]],
+  pages:['\uE774',T.web_pages,()=>[
+    group(null,
+      setting('auto_float',row(T.auto_float,T.auto_float_hint,toggle('auto_float'))),
+      setting('block_autoplay',row(T.block_autoplay,T.block_autoplay_hint,toggle('block_autoplay'))),
+      setting('local_toolbar',row(T.local_toolbar,T.local_toolbar_hint,toggle('local_toolbar')))),
+    group(null,translationRows()),
+    group(null,spellingRows()),
+    group(null,zoomRows()),
+    group(null,siteApps())]],
+  tabs:['\uE7C4',T.tabs,()=>[
+    group(null,
+      setting('recent_order',row(T.recent_order,T.recent_order_hint,toggle('recent_order'))),
+      setting('tab_previews',row(T.tab_previews,T.tab_previews_hint,toggle('tab_previews'))),
+      setting('small_window',row(T.small_window,T.small_window_hint,toggle('small_window')))),
+    group(null,
+      setting('close_after',row(T.close_after,T.close_after_hint,choice('close_after',[[12,unit(12,'hour')],[24,unit(1,'day')],[168,unit(7,'day')],[720,unit(30,'day')],[0,T.never]],Number)))),
+    group(T.sleep,
+      setting('sleep_minutes',row(T.sleep_after,T.sleep_hint,choice('sleep_minutes',minutes([1,5,15,30,0]),Number))),
+      setting('unload_minutes',row(T.unload_after,T.unload_hint,choice('unload_minutes',minutes([15,60,180,720,0]),Number))),
+      awakeSites()),
+    group(null,
+      setting('memory_saver',row(T.memory_saver,T.memory_saver_hint,choice('memory_saver',[['never',T.never],['auto',T.saver_memory_auto],['always',T.saver_always]]))),
+      setting('battery_saver',row(T.battery_saver,T.battery_saver_hint,choice('battery_saver',[['never',T.never],['low',T.saver_battery_low],['unplugged',T.saver_unplugged],['always',T.saver_always]]))),
+      row(T.task_manager,T.task_open_hint,textLink(T.open,()=>send('open_page','tasks'))))]],
+  downloads:['\uE896',T.downloads,()=>{
+    const r=row(T.download_folder,' ',el('div',{class:'actions'},textLink(T.open_folder,()=>send('open_folder')),button(T.change_folder,()=>send('pick_folder'))));
+    r.querySelector('small').replaceWith(folder);
+    folderRow=resets(r,()=>(D.folder||'').toLowerCase()===D.defaultFolder.toLowerCase(),()=>send('reset_folder'));
+    return [group(null,r,
+      setting('ask_download',row(T.ask_download,T.ask_download_hint,toggle('ask_download'))),
+      setting('notify_download',row(T.notify_download,T.notify_download_hint,toggle('notify_download')))),
+      group(null,openTypes())]}],
+  favorites:['\uE734',T.favorites,()=>[
+    group(null,
+      importRow(),
+      row(T.manage_favorites,T.manage_favorites_hint,textLink(T.open,()=>send('open_page','favorites'))))]],
+  shortcuts:['\uE765',T.shortcuts,()=>[
+    ...[...Map.groupBy(commands,c=>c.group)].map(([title,v])=>group(title,...v.map(commandRow))),
+    group(T.general,...[[T.tab_by_number,'Ctrl','1\u20139'],[T.open_glance,'Alt',T.key_click],[T.open_beside,'Alt','Shift',T.key_click],[T.zoom_in,'Ctrl','+'],[T.zoom_out,'Ctrl','\u2212'],[T.zoom_reset,'Ctrl','0']].map(shortcut))]],
+  about:['\uE946',T.about,()=>[
+    group(null,el('div',{class:'brand'},lily(),el('div',null,el('b',null,'Lys'),el('p',null,T.about_text))),
+      row(T.version,D.version,textLink(T.news_start,()=>send('open_page','news'))),row(T.engine,null,el('span',null,'WebView2 '+D.engine))),
+    group(null,row(T.welcome_again,T.welcome_again_hint,textLink(T.open,()=>send('open_page','welcome'))),
+      row(T.report,T.report_hint,button(T.report_action,report)),
+      row(T.legal,T.legal_hint,textLink(T.open,()=>send('open_page','legal'))),
+      row(T.data_folder,T.data_folder_hint,textLink(T.open_folder,()=>send('open_data'))),
+      row(T.reset,T.reset_hint,button(T.reset_action,()=>dialog(T.reset,el('p',null,T.reset_hint),T.reset_action,()=>send('reset')),{class:'danger'})))]],
+};
+
+function draw(){
+  const q=fold(search.value.trim()),has=text=>q.split(/\s+/).every(w=>text.includes(w));
+  nav(Object.entries(sections).map(([id,[g,t]])=>[id,g,t]),q?'':view,id=>{stopRecording();search.value='';search.dispatchEvent(new Event('input'));view=id;scrollTo(0,0);draw();enter($('list'));send('section',id);opened(id)});
+  if(!q)return $('list').replaceChildren(...sections[view][2]());
+  const found=[];
+  for(const [,t,make] of Object.values(sections)){
+    const groups=make().filter(g=>{
+      const title=fold(t+' '+(g.querySelector('h2')?.textContent||''));
+      if(has(title))return true;
+      const rows=[...g.children].filter(r=>r.words!=null);
+      rows.forEach(r=>{if(!has(r.words))r.remove()});
+      return rows.some(r=>has(r.words));
+    });
+    if(groups.length)found.push(el('h2',null,t),...groups);
+  }
+  $('list').replaceChildren(...found.length?found:[empty('\uE721',T.no_results,T.no_results_hint)]);
+}
+search.oninput=draw;
+receivers.theme=t=>{D.dark=t.dark;applyTheme(t)};
+receivers.space_folder=v=>{E.download_folder=v;spacePath.textContent=v||T.space_same;spaceFolderRow?.refresh()};
+receivers.locked=v=>{E.locked=v.on;if(!v.hello)toast(T.space_lock_none);if(view==='spaces')draw()};
+receivers.engine_busy=()=>toast(T.engine_busy,null,7000);
+receivers.folder=v=>{folder.textContent=D.folder=v;folderRow?.refresh()};
+receivers.permissions=showPermissions;
+receivers.extensions=v=>{mine=v;showExtensions()};
+receivers.found_extensions=v=>{others=v;showExtensions()};
+receivers.extension_failed=()=>{toast(T.extension_failed);showExtensions()};
+receivers.logins=v=>{
+  logins=v;showLogins();clearTimeout(relock);
+  if(v.list&&v.hello)relock=setTimeout(()=>send('lock_logins'),v.left);
+};
+receivers.login_shown=v=>v.password!=null&&loginRows.get(loginKey(v))?.(v.password);
+receivers.login_copied=()=>toast(T.copied_password);
+receivers.passwords_added=n=>toast(n==null?T.passwords_invalid:fmt(T.passwords_added,number.format(n)));
+receivers.imported=v=>{Object.assign(S,v.values);draw();showImported(v)};
+if(sections[D.section])view=D.section;
+if(D.wanted){search.value=D.wanted;search.dispatchEvent(new Event('input'))}
+showAccount();opened(view);
+draw();enter($('list'));
+</script>

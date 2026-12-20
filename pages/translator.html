@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>translator</title>
+<script>/*BERGAMOT*/</script>
+<script>
+/* Runs the translation engine of Firefox. Lys sends texts, and this page sends them back translated. */
+const host='https://translate.lys/',answer=x=>chrome.webview.postMessage(x);
+const read=async path=>{const r=await fetch(host+path);if(!r.ok)throw Error(path+' '+r.status);return new Uint8Array(await r.arrayBuffer())};
+const engine=read('/*ENGINE*/').then(wasmBinary=>new Promise((done,failed)=>{
+  const b=loadBergamot({INITIAL_MEMORY:41943040,print(){},onAbort:()=>failed(Error('abort')),onRuntimeInitialized:()=>queueMicrotask(()=>done(b)),wasmBinary});
+}));
+let service;
+
+/* Models stay loaded while they are in use. The two last ones are enough to go through English. */
+const models=new Map;
+async function model(pair){
+  const known=models.get(pair.folder);
+  if(known){models.delete(pair.folder);models.set(pair.folder,known);return known}
+  const b=await engine,files={},all=await Promise.all(pair.files.map(f=>read(pair.folder+'/'+f)));
+  for(const [k,x] of models)if(models.size>1){x.delete();models.delete(k)}
+  pair.files.forEach((f,i)=>{files[f]=new b.AlignedMemory(all[i].length,f==='model'?256:64);files[f].getByteArrayView().set(all[i])});
+  const words=new b.AlignedMemoryList;
+  for(const f of files.vocab?['vocab']:['srcvocab','trgvocab'])words.push_back(files[f]);
+  const options={'beam-size':1,normalize:'1.0','word-penalty':0,'max-length-break':128,'mini-batch-words':1024,workspace:128,'max-length-factor':'2.0','skip-cost':true,'cpu-threads':0,quiet:true,'quiet-translation':true,'gemm-precision':pair.precision,alignment:'soft'};
+  const [from,to]=pair.folder.split('_');
+  const m=new b.TranslationModel(from,to,Object.entries(options).map(([k,v])=>`\n${k}: ${v}`).join('')+'\n',files.model,files.lex,words,null);
+  models.set(pair.folder,m);
+  return m;
+}
+async function translate({pairs,texts}){
+  const b=await engine,chain=[];
+  for(const p of pairs)chain.push(await model(p));
+  service??=new b.BlockingService({cacheSize:0});
+  const list=new b.VectorString,options=new b.VectorResponseOptions;
+  for(const x of texts){list.push_back(x);options.push_back({qualityScores:false,alignment:true,html:true})}
+  const r=chain.length>1?service.translateViaPivoting(chain[0],chain[1],list,options):service.translate(chain[0],list,options);
+  const v=texts.map((_,i)=>r.get(i).getTranslatedText());
+  r.delete();list.delete();options.delete();
+  return v;
+}
+
+/* The engine blocks this page while it works, so orders are read again between two jobs. */
+const queue=[],next=new MessageChannel;
+let busy=false;
+next.port1.onmessage=async()=>{
+  const x=queue.shift();
+  if(!x){busy=false;return}
+  try{answer({tab:x.tab,job:x.job,texts:await translate(x)})}catch(e){answer({tab:x.tab,job:x.job,error:String(e)})}
+  next.port2.postMessage(0);
+};
+chrome.webview.addEventListener('message',({data:x})=>{
+  if('cancel' in x){for(let i=queue.length;i--;)if(queue[i].tab===x.cancel)queue.splice(i,1);return}
+  queue.push(x);
+  if(!busy){busy=true;next.port2.postMessage(0)}
+});
+answer('ready');
+</script>
