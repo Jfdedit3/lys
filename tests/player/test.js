@@ -309,6 +309,7 @@ const tests = {
   // Its answers take longer than a picture lasts, which says nothing of how many pictures it can draw.
   async fastCard(p, is, gpu) {
     if (!gpu) return;
+    await p.evaluate(aside);
     await p.evaluate(() => {
       // As many pictures as a film: the file has 5 for each second.
       v.playbackRate = 4;
@@ -324,6 +325,7 @@ const tests = {
   },
   async slowCard(p, is, gpu) {
     if (!gpu) return;
+    await p.evaluate(aside);
     await p.evaluate(() => {
       // As many pictures as a film: the file has 5 for each second.
       v.playbackRate = 4;
@@ -334,8 +336,9 @@ const tests = {
     });
     await p.press();
     await p.choose('fast', 'Fast');
-    await p.waitForFunction(() => document.querySelector('lys-player').shadowRoot.querySelector('.said').textContent.startsWith('Your graphics card is too slow'), null, { timeout: 20000 }).catch(() => {});
-    await is('a card that cannot follow is told of', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+    const told = await p.waitForFunction(() => document.querySelector('lys-player').shadowRoot.querySelector('.said').textContent.startsWith('Your graphics card is too slow'), null, { timeout: 20000 }).then(() => true, () => false);
+    await is('a card that cannot follow is told of', String(told));
+    await is('and left alone', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
     await is('and the video goes on', () => !v.paused);
   },
   async protectedVideo(p, is, gpu) {
