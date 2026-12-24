@@ -16,7 +16,8 @@
     border:0!important;outline:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;
     clip-path:none!important;filter:none!important;object-fit:contain!important;background:#000!important;
     display:block!important;opacity:1!important;visibility:visible!important;transition:none!important}
-    video[${MARK}]::backdrop{background:#000}`);
+    video[${MARK}]::backdrop{background:#000}
+    video[${MARK}=controls]::-webkit-media-text-track-container{transform:translateY(-84px)!important}`);
   // For the page around a frame: only the frame shows, whatever the site draws over it.
   const front=sheet(`:root[${AROUND}] *{visibility:hidden!important}
     [${AROUND}]{transform:none!important;translate:none!important;scale:none!important;rotate:none!important;perspective:none!important;
@@ -27,7 +28,13 @@
     min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;
     transform:none!important;translate:none!important;scale:none!important;clip-path:none!important;opacity:1!important;background:#000!important;
     z-index:2147483647!important;pointer-events:auto!important;transition:none!important}`);
-  const look=sheet(`:host{all:initial!important}
+  // The player in the place of the one of the site: what that one draws is hidden, but the subtitles.
+  const PLACE='data-lys-place',VEILED='data-lys-veiled';
+  const CAPTIONS='.ytp-caption-window-container,.jw-captions,.vjs-text-track-display,.plyr__captions,.shaka-text-container,.vds-captions,.art-subtitle,.dplayer-subtitle,.fp-captions,.mejs__captions-layer,.libassjs-text';
+  const instead=sheet(`[${PLACE}=static]{position:relative!important}
+    [${PLACE}] *,[${VEILED}],[${VEILED}] *{visibility:hidden!important}
+    [${PLACE}] lys-player,[${PLACE}] video[${PLACE}],[${PLACE}] :is(${CAPTIONS}),[${PLACE}] :is(${CAPTIONS}) *{visibility:visible!important}`);
+  const look=sheet(`:host(:not([placed])){all:initial!important}:host([placed]){all:initial}
     *{box-sizing:border-box}
     button{all:unset;box-sizing:border-box;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
     button:hover{background:#ffffff26}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:1px}
@@ -35,7 +42,7 @@
     [hidden]{display:none!important}
     .offer{position:fixed;display:flex;gap:6px;height:34px;padding:0 12px;background:#141216e6;box-shadow:0 2px 12px #0008;align-items:center;transform:translateX(-50%);z-index:2147483647}
     .offer:hover{background:#2a262e}.offer svg{width:16px;height:16px}
-    .player{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;color:#fff;font:14px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;user-select:none}
+    .player{position:fixed;inset:0;container-type:size;outline:0;display:flex;flex-direction:column;justify-content:space-between;color:#fff;font:14px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;user-select:none}
     .top,.bottom{transition:opacity .18s;padding:14px 18px}
     .top{display:flex;align-items:center;gap:10px;background:linear-gradient(#000b,#0000)}
     .bottom{background:linear-gradient(#0000,#000c)}
@@ -48,16 +55,21 @@
     input{appearance:none;height:18px;margin:0;background:none;cursor:pointer;--part:0%}
     input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--part),#ffffff4d var(--part))}
     input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
+    .menu{position:absolute;right:18px;bottom:62px;display:flex;flex-direction:column;min-width:130px;max-height:calc(100% - 80px);overflow:auto;padding:6px;border-radius:12px;background:#1b181df2;box-shadow:0 4px 20px #000a}
+    .menu button{flex:none;height:34px;padding:0 14px;justify-content:start}.menu [aria-checked=true]{background:#ffffff33}
+    .subtitles{position:absolute;left:8%;right:8%;bottom:34px;text-align:center;font-size:clamp(16px,3.2cqw,40px);line-height:1.35;white-space:pre-line;pointer-events:none;transition:bottom .18s}
+    .subtitles span{padding:2px 10px;background:#000b;box-decoration-break:clone;-webkit-box-decoration-break:clone}.player:not(.idle) .subtitles{bottom:92px}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
-    @media(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
-    @media(max-width:560px){.time{display:none}}@media(max-width:400px){.jump{display:none}}`);
+    .inline{position:absolute}.inline .top,.inline .bottom{padding:8px 12px}.inline .menu{bottom:52px;right:12px;max-height:calc(100% - 60px)}
+    @container(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
+    @container(max-width:560px){.time{display:none}}@container(max-width:400px){.jump{display:none}}`);
   const ICONS={
     video:'M4 5h16v14H4zM10 8.5v7l6-3.5z',play:'M7 4.5v15l13-7.5z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',
     back:'M11 6v12l-8-6zM20 6v12l-8-6z',forward:'M4 6v12l8-6zM13 6v12l8-6z',
     sound:'M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7v-7z',muted:'M4 9v6h4l5 4V5L8 9zM15.5 9l1.2-1.2L19 10.1l2.3-2.3L22.5 9l-2.3 2.3 2.3 2.3-1.2 1.2L19 12.5l-2.3 2.3-1.2-1.2 2.3-2.3z',
     float:'M3 5h18v14H3zM5 7v10h14V7zM12 11h6v5h-6z',full:'M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z',
-    next:'M4 7h11v10H4zM17 9h2v10H7v-2h10z',close:'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
+    site:'M3 4h18v16H3zM5 9v9h14V9z',next:'M4 7h11v10H4zM17 9h2v10H7v-2h10z',close:'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
   };
   // Without innerHTML, which many sites forbid.
   const el=(name,attributes,...inside)=>{
@@ -88,36 +100,82 @@
     for(const v of known)if(!v.isConnected&&v!==shown)known.delete(v);
     return [...known].filter(v=>usable(v)&&!isPicture(v)).sort((a,b)=>a.paused-b.paused||area(b)-area(a));
   };
+  // Large enough to be watched, even when it is scrolled away.
+  const isShown=v=>{const r=v.getBoundingClientRect();return r.width>=200&&r.height>=110&&v.checkVisibility({visibilityProperty:true})};
+  let offeredOnce=false;
   const note=v=>{
     if(!(v instanceof HTMLVideoElement)||known.has(v))return;
     known.add(v);
-    let first=true;
     const seen=()=>{
-      const r=place(v);
-      if(!T.offer||!usable(v)||isPicture(v)||r.right-r.left<200||r.bottom-r.top<110)return;
-      tellLys();
-      if(first&&!shown&&!document.fullscreenElement)show(v,6000);
-      first=false;
+      if(!T.offer||!usable(v)||isPicture(v)||!isShown(v))return;
+      told=null;watch();
+      // Once, and only for the main video of a page: in a feed it would never stop.
+      if(replacing){if(v!==shown)take(v)}
+      else if(!offeredOnce&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
     };
     v.addEventListener('playing',seen);
     if(!v.paused)seen();
   };
   for(const name of ['play','playing'])addEventListener(name,e=>note(e.composedPath()[0]),true);
   // Lys shows a button in its address bar. Only the page can talk to Lys, so each frame tells the one around it.
-  const SEEN='lys-player-seen',leads=new Set;
-  const tellLys=()=>{if(self===top)self.chrome?.webview?.postMessage('nav-video');else parent.postMessage(SEEN,'*')};
+  const SEEN='lys-player-seen',GONE='lys-player-gone',leads=new Set;
+  let told=false,watching=0;
+  const tell=on=>{
+    if(told===on)return;
+    told=on;
+    if(self===top)self.chrome?.webview?.postMessage('nav-video'+(on?1:0));else parent.postMessage(on?SEEN:GONE,'*');
+  };
+  // Many sites go on to another page without a load, and keep their video out of sight.
+  const watch=()=>{
+    for(const w of leads)if(w.closed)leads.delete(w);
+    tell(!!shown||leads.size>0||videos().some(isShown));
+    // Lys asks the user once, for a video that they chose to watch.
+    if(!asked&&!replacing&&known.size&&videos().some(v=>canReplace(v)&&!v.paused&&(!v.muted&&v.volume||navigator.userActivation?.hasBeenActive)))wish();
+    if(replacing&&!shown&&known.size)take();
+    if(!watching)watching=setInterval(()=>{watch();if(!known.size&&!leads.size){clearInterval(watching);watching=0}},2000);
+  };
+  // The player in the place of the one of the site, once the user allows it. Lys tells the page, which tells its frames.
+  const WISH='lys-player-wish',ON='lys-player-on',OFF='lys-player-off',left=new WeakMap;
+  let replacing=false,asked=false;
+  const wish=()=>{asked=true;if(self===top)self.chrome?.webview?.postMessage('nav-replace');else parent.postMessage(WISH,'*')};
+  const canReplace=v=>{
+    const r=v.getBoundingClientRect();
+    return usable(v)&&!isPicture(v)&&r.width>=300&&r.height>=160&&isShown(v)&&(!v.paused||v.currentTime>0)&&(left.get(v)||0)<4;
+  };
+  const take=(v=videos().filter(canReplace)[0])=>{
+    if(!v||v===shown||!canReplace(v)||shown&&(!isInline||!shown.paused&&!shown.ended&&isShown(shown))||document.fullscreenElement&&!document.fullscreenElement.contains(v))return;
+    open(v,true);
+  };
+  const replace=on=>{
+    replacing=on;
+    if(on)take();else if(shown&&isInline)close();
+    for(const f of document.querySelectorAll('iframe'))f.contentWindow?.postMessage(on?ON:OFF,'*');
+    for(const w of leads)w.postMessage(on?ON:OFF,'*');
+  };
+  addEventListener('lys-player-replace',e=>replace(!!e.detail));
   addEventListener('message',e=>{
-    if(e.data!==SEEN||!e.source||e.source===self)return;
-    e.stopImmediatePropagation();
-    leads.delete(e.source);leads.add(e.source);
-    if(T.offer)tellLys();
+    if(e.data===WISH&&e.source&&e.source!==self){
+      e.stopImmediatePropagation();
+      if(replacing)e.source.postMessage(ON,'*');else if(T.offer&&!asked)wish();
+    }else if((e.data===ON||e.data===OFF)&&self!==top&&e.source===parent){
+      e.stopImmediatePropagation();
+      if(replacing!==(e.data===ON))replace(e.data===ON);
+    }
   });
-  addEventListener('pageshow',e=>{if(e.persisted&&(videos().length||leads.size)&&T.offer)tellLys()});
+  addEventListener('message',e=>{
+    if(e.data!==SEEN&&e.data!==GONE||!e.source||e.source===self)return;
+    e.stopImmediatePropagation();
+    leads.delete(e.source);
+    if(e.data===SEEN){leads.add(e.source);told=null;if(replacing)e.source.postMessage(ON,'*')}
+    if(T.offer)watch();
+  });
+  addEventListener('pagehide',()=>{if(self!==top&&told)tell(false)});
+  addEventListener('pageshow',e=>{if(e.persisted&&(known.size||leads.size)&&T.offer){told=null;watch()}});
   const play=proto.play;
   proto.play=new Proxy(play,{apply(f,v,args){note(v);return Reflect.apply(f,v,args)}});
 
   // The button that shows over a video while the mouse is on it.
-  let offer=null,offered=null,shown=null,timer=0;
+  let offer=null,offered=null,shown=null,isInline=false,timer=0;
   const hide=()=>{clearTimeout(timer);offer?.host.remove();offered=null};
   const show=(v,time=2500)=>{
     if(!offer){
@@ -135,13 +193,151 @@
   };
   let last=0;
   addEventListener('pointermove',e=>{
-    if(!T.offer||!e.isTrusted||e.pointerType==='touch'||shown||!known.size||e.timeStamp-last<80)return;
+    if(!T.offer||!e.isTrusted||e.pointerType==='touch'||shown||replacing||!known.size||e.timeStamp-last<80)return;
     last=e.timeStamp;
     const on=v=>{const r=place(v);return (!v.paused||v.currentTime>0)&&r.right-r.left>=300&&r.bottom-r.top>=160&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom};
     const v=document.fullscreenElement?null:videos().find(on);
     if(v)show(v);else if(offered)hide();
   },{capture:true,passive:true});
   addEventListener('scroll',()=>offered&&hide(),{capture:true,passive:true});
+
+  // Quality. Only the player of the site can change it, so each of the usual ones is asked in its own way. The answer
+  // holds the choices, the one in use, and how to change it. `null` stands for the automatic choice.
+  const streams=new WeakMap;
+  // hls.js does not say which video it feeds, so it is noted when it takes one.
+  const followHls=H=>{
+    const p=H?.prototype,attach=p?.attachMedia;
+    if(typeof attach!=='function'||p[ONCE])return;
+    Object.defineProperty(p,ONCE,{value:true});
+    p.attachMedia=function(x){const v=x?.media||x;if(v instanceof HTMLMediaElement)streams.set(v,this);return Reflect.apply(attach,this,arguments)};
+  };
+  try{
+    let H=self.Hls;
+    followHls(H);
+    Object.defineProperty(self,'Hls',{configurable:true,enumerable:true,get:()=>H,set:x=>{H=x;try{followHls(x)}catch{}}});
+  }catch{}
+  // A film is often cut above and below: 1920 by 800 is still called 1080p.
+  const nameOf=(w,h)=>{
+    if(!h)return '';
+    const n=w>h?Math.max(h,Math.round(w*9/16)):h,usual=[144,240,360,480,540,720,1080,1440,2160,4320].find(x=>Math.abs(x-n)<=x*.04);
+    return (usual||n)+'p';
+  };
+  const QUALITIES=[
+    v=>{
+      const p=v.closest('.html5-video-player');
+      if(typeof p?.getAvailableQualityLevels!=='function'||typeof p.setPlaybackQualityRange!=='function')return;
+      const names={highres:'4320p',hd2880:'2880p',hd2160:'2160p',hd1440:'1440p',hd1080:'1080p',hd720:'720p',large:'480p',medium:'360p',small:'240p',tiny:'144p'};
+      const list=p.getAvailableQualityLevels().filter(x=>names[x]).map(x=>({id:x,name:names[x]}));
+      const now=p.getPreferredQuality?.();
+      return {list,now:names[now]?now:null,set:x=>p.setPlaybackQualityRange(x||'auto',x||'auto')};
+    },
+    v=>{
+      const h=streams.get(v);
+      if(!h?.levels?.length)return;
+      const list=h.levels.map((x,i)=>({id:i,name:nameOf(x.width,x.height)||x.name||Math.round(x.bitrate/1000)+' kb/s',rate:x.bitrate}));
+      return {list,now:h.autoLevelEnabled?null:h.loadLevel,set:x=>h.nextLevel=x??-1};
+    },
+    v=>{
+      if(typeof self.jwplayer!=='function')return;
+      for(let i=0;i<8;i++){
+        const p=self.jwplayer(i);
+        if(typeof p?.getQualityLevels!=='function')return;
+        if(!p.getContainer?.()?.contains(v))continue;
+        const all=(p.getQualityLevels()||[]).map((x,i)=>({id:i,name:x.label||nameOf(x.width,x.height),auto:/^auto/i.test(x.label)}));
+        const auto=all.find(x=>x.auto),now=p.getCurrentQuality();
+        return {list:all.filter(x=>!x.auto),now:auto&&now===auto.id?null:now,fixed:!auto,set:x=>p.setCurrentQuality(x??auto.id)};
+      }
+    },
+    v=>{
+      const p=Object.values(self.videojs?.getPlayers?.()||{}).find(p=>p?.el?.()?.contains(v)),tech=p?.tech?.(true);
+      const all=(tech?.vhs||tech?.hls)?.representations?.();
+      if(!all?.length)return;
+      const on=all.filter(x=>x.enabled()),list=all.map(x=>({id:x.id,name:nameOf(x.width,x.height)||Math.round(x.bandwidth/1000)+' kb/s',rate:x.bandwidth}));
+      return {list,now:on.length===1&&all.length>1?on[0].id:null,set:id=>{
+        // In one step: each call starts a change of its own, and they get in the way of each other.
+        const wanted=all.filter(x=>id===null||x.id===id),last=wanted.pop();
+        for(const x of all)if(x.playlist)x.playlist.disabled=x===last||!wanted.includes(x);else if(x!==last)x.enabled(wanted.includes(x));
+        last.enabled(true);
+      }};
+    },
+    // Several files for the same video.
+    v=>{
+      const all=[...v.querySelectorAll('source[src]')].filter(x=>v.canPlayType(x.type||'video/mp4'));
+      const list=all.map(x=>({id:x.src,name:(x.getAttribute('size')||x.getAttribute('res')||x.getAttribute('label')||'').replace(/^(\d{3,4})$/,'$1p')})).filter(x=>x.name);
+      if(list.length<2)return;
+      return {list,now:v.currentSrc,fixed:true,set:src=>{
+        const {currentTime,paused,playbackRate}=v;
+        v.src=src;
+        v.addEventListener('loadedmetadata',()=>{v.currentTime=currentTime;v.playbackRate=playbackRate;if(!paused)play.call(v).catch(()=>{})},{once:true});
+      }};
+    },
+  ];
+  const qualityOf=v=>{
+    for(const ask of QUALITIES){
+      let q;
+      try{q=ask(v)}catch{}
+      if(!q?.list.length)continue;
+      // One line for each name, with the best that it has.
+      const best=new Map;
+      for(const x of q.list){const y=best.get(x.name);if(!y||x.id===q.now||y.id!==q.now&&(x.rate||0)>(y.rate||0))best.set(x.name,x)}
+      q.list=[...best.values()].sort((a,b)=>parseInt(b.name)-parseInt(a.name)||0);
+      return q;
+    }
+  };
+
+  // Subtitles that the site draws over its video, in the usual players. They are copied into this one.
+  // What passes an advert. Only a real click counts there, so the button itself is brought to the front.
+  const SKIP='.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.jw-skip,.vast-skip-button,.vjs-skip-ad,.skip-ad-button,.skip_button';
+  // The nearest of these around the video.
+  const around=(v,names,fits)=>{
+    for(let e=v.parentElement,i=0;e&&i<8&&e!==document.body;e=e.parentElement,i++){
+      const found=[...e.querySelectorAll(names)].filter(fits);
+      if(found.length)return found;
+    }
+    return [];
+  };
+  const isDrawn=e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  const textOf=e=>(e.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n');
+  const subtitlesOf=v=>{
+    const site=around(v,CAPTIONS,e=>isDrawn(e)&&textOf(e)).map(textOf);
+    if(site.length)return site.join('\n').slice(0,600);
+    // A player of its own: it reads a hidden track, and writes the same words over the video.
+    const plain=x=>x.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+    for(const t of v.textTracks){
+      if(t.mode!=='hidden'||!/^(subtitles|captions)$/.test(t.kind)||!t.activeCues?.length)continue;
+      const text=[...t.activeCues].map(c=>(c.text||'').replace(/<[^>]*>/g,'').trim()).join('\n');
+      if(!text)continue;
+      for(let e=v.parentElement,i=0;e&&i<5&&e!==document.body;e=e.parentElement,i++)if(plain(e.textContent||'').includes(plain(text)))return text.slice(0,600);
+    }
+    return '';
+  };
+
+  // Where the player of the site is: its usual names, or all that has the size of the video.
+  const PLAYERS='.html5-video-player,.jwplayer,.video-js,.plyr,.shaka-video-container,.art-video-player,.dplayer,.fp-player,.flowplayer,.mejs__container,media-player,mux-player,[data-media-player]';
+  const near=(a,b)=>Math.abs(a-b)<=Math.max(4,b*.03);
+  const placeOf=v=>{
+    const r=v.getBoundingClientRect(),usual=v.parentElement?.closest(PLAYERS),u=usual?.getBoundingClientRect();
+    // The video can be larger than its player, which cuts it.
+    if(u&&u.width>=r.width/2&&u.height>=r.height/2&&u.width<=r.width*3&&u.height<=r.height*3)return usual;
+    let best=null;
+    for(let e=v.parentElement;e&&e!==document.body&&e!==document.documentElement;e=e.parentElement){
+      const x=e.getBoundingClientRect();
+      if(near(x.width,r.width)&&near(x.height,r.height))best=e;
+      // Some boxes have no height of their own.
+      else if(x.width&&x.height)break;
+    }
+    return best;
+  };
+  // An advert has its own buttons, so the player of the site comes back for as long as it lasts.
+  const isAdvert=(v,place)=>{
+    if(v.closest('.ad-showing,.ad-interrupting,.jw-flag-ads,.vjs-ad-playing')||around(v,SKIP,e=>e.checkVisibility({opacityProperty:true})&&e.offsetWidth>0).length)return true;
+    const r=v.getBoundingClientRect(),all=place?place.querySelectorAll('iframe,video'):[];
+    return [...all].some(e=>{
+      if(e===v||!e.checkVisibility({opacityProperty:true})||e.tagName==='VIDEO'&&e.paused)return false;
+      const x=e.getBoundingClientRect();
+      return x.width*x.height>r.width*r.height/2;
+    });
+  };
 
   // Player
   const clock=s=>{
@@ -153,16 +349,26 @@
   let close=()=>{};
   // Gives the keyboard to the player, here or in the frame that holds it.
   let takeKeys=()=>{};
+  // A frame that may not use the full screen asks the page around it, whose frame then fills it.
+  let askFull=null;
+  const canFull=()=>document.fullscreenEnabled||!!askFull;
+  const full=()=>{
+    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>{});
+    else askFull?.();
+  };
   // Told when the player closes.
   let ends=[];
-  const open=v=>{
+  // `inline` puts it in the page, over the player of the site. `once` closes it with the full screen.
+  const open=(v,inline=false,once=false)=>{
     close();hide();
-    const root=v.getRootNode();
+    const root=v.getRootNode(),area=inline?placeOf(v):null;
+    if(inline&&isAdvert(v,area))return false;
     if(!('adoptedStyleSheets' in root))return false;
     // A page of its own holds the keyboard until the player closes, even if the video changes.
     const before={controls:v.controls,focus:document.activeElement,popover:v.getAttribute('popover'),overflow:document.documentElement.style.overflow};
     const {host,root:inside}=box(),stop=new AbortController,on=(target,name,f,more)=>target.addEventListener(name,f,{signal:stop.signal,...more});
-    const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'});
+    const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'}),title=el('span',{class:'title'}),words=el('span'),subtitles=el('div',{class:'subtitles',hidden:''},words);
     let quiet=0,idle=0,dragging=false;
     const say=text=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),700)};
     const isLive=()=>!Number.isFinite(v.duration);
@@ -174,14 +380,60 @@
       v.playbackRate=step?SPEEDS[Math.min(Math.max(SPEEDS.indexOf(near)+step,0),SPEEDS.length-1)]:1;
       say('×'+v.playbackRate);
     };
-    const full=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})};
+    const fill=()=>{
+      if(!inline||document.fullscreenElement)return full();
+      open(v,false,document.fullscreenEnabled);full();
+    };
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
-    const next=()=>{const x=other();if(x&&x!==v){v.pause();open(x);play.call(x).catch(()=>{})}};
+    const next=()=>{const x=other();if(x&&x!==v){v.pause();open(x,inline);play.call(x).catch(()=>{})}};
+
+    // The first click waits a moment, as it may be half of a double one.
+    let click=0;
+    const tap=e=>{
+      if(!e.isTrusted)return;
+      clearTimeout(click);
+      if(!menu.hidden)menu.hidden=true;
+      else if(e.detail<2)click=setTimeout(()=>{if(shown===v)toggle()},230);
+    };
+    let skip=null;
+    const lowerSkip=()=>{
+      if(!skip)return;
+      const {e,style,popover}=skip;
+      skip=null;
+      try{if(e.matches(':popover-open'))e.hidePopover()}catch{}
+      if(popover===null)e.removeAttribute('popover');else e.setAttribute('popover',popover);
+      if(style===null)e.removeAttribute('style');else e.setAttribute('style',style);
+    };
+    const showSkip=()=>{
+      if(skip&&(!skip.e.isConnected||!skip.e.matches(':popover-open')||!isDrawn(skip.e)))lowerSkip();
+      if(skip)return;
+      const [e]=around(v,SKIP,e=>isDrawn(e)&&e.offsetWidth>0);
+      if(!e)return;
+      skip={e,style:e.getAttribute('style'),popover:e.getAttribute('popover')};
+      e.setAttribute('popover','manual');
+      for(const [k,x] of Object.entries({position:'fixed',inset:'auto 24px 110px auto',margin:'0',transform:'none','z-index':'2147483647','pointer-events':'auto'}))e.style.setProperty(k,x,'important');
+      try{e.showPopover()}catch{lowerSkip()}
+    };
 
     const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,()=>{v.muted=!v.muted});
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
     const speed=el('button',{title:T.speed,'aria-label':T.speed,onclick:e=>e.isTrusted&&setSpeed(0)});
+    const quality=el('button',{title:T.player_quality,'aria-label':T.player_quality,'aria-haspopup':'menu',onclick:e=>e.isTrusted&&choose()});
+    const menu=el('div',{class:'menu',role:'menu','aria-label':T.player_quality,hidden:''});
+    const choose=()=>{
+      if(!menu.hidden)return menu.hidden=true;
+      const q=qualityOf(v);
+      if(!q||q.list.length<2)return say(T.player_quality_only);
+      const line=(name,id)=>el('button',{role:'menuitemradio','aria-checked':q.now===id,onclick:e=>{
+        if(!e.isTrusted)return;
+        menu.hidden=true;quality.focus();
+        try{q.set(id);say(name)}catch{say(T.player_quality_only)}
+      }},name);
+      menu.replaceChildren(...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id)));
+      menu.hidden=false;
+      (menu.querySelector('[aria-checked=true]')||menu.firstChild).focus();
+    };
     slower.replaceChildren('−');faster.replaceChildren('+');
     const nextKey=key('next',T.player_next_video,next);
     const seek=el('input',{type:'range',class:'seek',min:0,max:1000,step:1,'aria-label':T.player_position});
@@ -189,16 +441,23 @@
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,nextKey];
+    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
-    if(document.fullscreenEnabled)keys.push(key('full',T.full_screen,full));
-    const player=el('div',{class:'player',role:'dialog','aria-label':T.video_player,tabindex:-1},
-      el('div',{class:'top'},el('span',{class:'title'},navigator.mediaSession?.metadata?.title||document.title),key('close',T.close,()=>close())),
-      el('div',{class:'screen',onclick:e=>e.isTrusted&&toggle(),ondblclick:e=>e.isTrusted&&document.fullscreenEnabled&&full()},said),
-      el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)));
+    if(canFull())keys.push(key('full',T.full_screen,fill));
+    const player=el('div',{class:inline?'player inline idle':'player',role:inline?'region':'dialog','aria-label':T.video_player,tabindex:-1},
+      el('div',{class:'top'},title,inline?key('site',T.player_site,()=>{left.set(v,9);close()}):key('close',T.close,()=>close())),
+      el('div',{class:'screen',onclick:tap,ondblclick:e=>e.isTrusted&&fill()},said),subtitles,
+      el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)),menu);
     inside.append(player);
 
     const refresh=()=>{
+      // The site can go on to the next episode by itself.
+      const name=navigator.mediaSession?.metadata?.title||document.title;
+      if(title.textContent!==name)title.textContent=name;
+      const text=inline?'':subtitlesOf(v);
+      if(words.textContent!==text)words.textContent=text;
+      subtitles.hidden=!text;
+      if(!inline)showSkip();
       const live=isLive(),part=live||!v.duration?0:v.currentTime/v.duration;
       if(!dragging)seek.value=part*1000;
       seek.style.setProperty('--part',part*100+'%');
@@ -210,20 +469,29 @@
       if(playKey.state!==v.paused)draw(playKey,(playKey.state=v.paused)?'play':'pause');
       if(soundKey.state!==!level)draw(soundKey,(soundKey.state=!level)?'muted':'sound');
       speed.textContent='×'+v.playbackRate;
+      quality.textContent=nameOf(v.videoWidth,v.videoHeight)||T.player_quality;
       const x=other();
       nextKey.hidden=!x||x===v;
     };
     const wake=()=>{
-      player.classList.remove('idle');
+      // A key can have closed this player, or opened another one.
+      if(shown!==v)return;
+      player.classList.remove('idle');if(!inline)v.setAttribute(MARK,'controls');
       clearTimeout(idle);
-      idle=setTimeout(()=>{if(!v.paused&&!dragging)player.classList.add('idle')},2600);
+      idle=setTimeout(()=>{if(!v.paused&&!dragging&&menu.hidden){player.classList.add('idle');if(!inline)v.setAttribute(MARK,'')}},2600);
     };
     // The one that comes last is above. Full screen takes that place, so both are shown again after it.
-    const raise=()=>{for(const e of [v,host]){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}player.focus({preventScroll:true})};
+    const raise=()=>{lowerSkip();for(const e of [v,host]){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}player.focus({preventScroll:true})};
 
     close=()=>{
       close=()=>{};
-      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearInterval(watch);
+      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearInterval(follow);lowerSkip();
+      if(inline){
+        host.remove();veil(false);v.controls=before.controls;
+        root.adoptedStyleSheets=[...root.adoptedStyleSheets].filter(s=>s!==instead);
+        shown=null;isInline=false;
+        return;
+      }
       if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
       host.remove();
       try{if(v.matches(':popover-open'))v.hidePopover()}catch{}
@@ -235,16 +503,66 @@
       shown=null;takeKeys=()=>{};
       for(const f of ends.splice(0))f();
       before.focus?.focus?.({preventScroll:true});
+      if(replacing)setTimeout(()=>{if(!shown)take(canReplace(v)?v:undefined)});
     };
-    const watch=setInterval(()=>{
+    // Hides the player of the site, or gives it back.
+    const veiled=new Set;
+    const veil=on=>{
+      if(!on){
+        for(const e of veiled)e.removeAttribute(VEILED);
+        veiled.clear();area?.removeAttribute(PLACE);v.removeAttribute(PLACE);
+        return;
+      }
+      v.setAttribute(PLACE,'');
+      if(area){if(!area.hasAttribute(PLACE))area.setAttribute(PLACE,getComputedStyle(area).position);return}
+      // Without a box of its own, only what is inside the video.
+      const r=v.getBoundingClientRect();
+      for(const e of (v.parentNode||root).children){
+        if(e===v||e===host||veiled.has(e)||e.matches(CAPTIONS))continue;
+        const x=e.getBoundingClientRect();
+        if(x.width&&x.left>=r.left-4&&x.right<=r.right+4&&x.top>=r.top-4&&x.bottom<=r.bottom+4){e.setAttribute(VEILED,'');veiled.add(e)}
+      }
+    };
+    const fit=()=>{
+      const r=(area||v).getBoundingClientRect(),h=host.getBoundingClientRect(),px=(k,x)=>host.style.setProperty(k,x+'px','important');
+      if(!h.width&&!h.height&&!host.offsetParent)return;
+      if(Math.abs(r.left-h.left)>.5)px('left',(parseFloat(host.style.left)||0)+r.left-h.left);
+      if(Math.abs(r.top-h.top)>.5)px('top',(parseFloat(host.style.top)||0)+r.top-h.top);
+      if(Math.abs(r.width-h.width)>.5)px('width',r.width);
+      if(Math.abs(r.height-h.height)>.5)px('height',r.height);
+    };
+    const followInline=()=>{
+      // A site that takes the player out again and again gets its own back.
+      if(!v.isConnected||!host.isConnected||area&&!area.contains(v)){left.set(v,(left.get(v)||0)+1);return close()}
+      if(isAdvert(v,area))return close();
+      if(v.controls)v.controls=false;
+      veil(true);fit();refresh();
+    };
+    const follow=setInterval(()=>{
+      if(inline)return followInline();
       // The site took the video away, or closed what holds it.
       if(!v.isConnected||!v.matches(':popover-open')||!host.isConnected)close();else refresh();
-    },500);
+    },250);
 
-    shown=v;
+    shown=v;isInline=inline;
     const focus=()=>{window.focus();player.blur();player.focus({preventScroll:true})};
     // The frames around take the focus a moment later, from other processes.
     takeKeys=()=>{focus();for(const time of [60,180])setTimeout(()=>{if(shown===v&&!document.hasFocus())focus()},time)};
+    if(inline){
+      root.adoptedStyleSheets=[...root.adoptedStyleSheets,instead];
+      v.controls=false;
+      // Its place is written on it, which the rule for the others would forbid.
+      host.setAttribute('placed','');
+      for(const [k,x] of Object.entries({position:'absolute',display:'block',visibility:'visible',opacity:'1',transform:'none',filter:'none','pointer-events':'auto','max-width':'none','max-height':'none','min-width':'0','min-height':'0',transition:'none',left:'0px',top:'0px',width:'10px',height:'10px',margin:'0',padding:'0',border:'0',background:'none','z-index':'2147483647'}))host.style.setProperty(k,x,'important');
+      (area||v.parentNode).append(host);
+      veil(true);fit();
+      // The site must not take the clicks for its own player.
+      for(const name of ['click','dblclick','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend'])on(host,name,e=>e.stopPropagation());
+      on(host,'pointerdown',()=>{if(!host.contains(document.activeElement)&&!inside.activeElement)player.focus({preventScroll:true})});
+      on(host,'pointerleave',()=>{if(!v.paused&&!dragging&&menu.hidden)player.classList.add('idle')});
+      const sizes=new ResizeObserver(fit);
+      sizes.observe(area||v);stop.signal.addEventListener('abort',()=>sizes.disconnect());
+    }else{
     root.adoptedStyleSheets=[...root.adoptedStyleSheets,over];
     v.setAttribute(MARK,'');v.setAttribute('popover','manual');v.controls=false;
     host.setAttribute('popover','manual');
@@ -253,24 +571,32 @@
     document.documentElement.append(host);
     document.documentElement.style.overflow='hidden';
     try{raise()}catch{close();return false}
-    for(const name of ['timeupdate','play','pause','volumechange','ratechange','durationchange','seeked'])on(v,name,refresh);
-    on(document,'fullscreenchange',()=>{try{raise()}catch{close()}});
-    on(host,'pointermove',wake);on(host,'pointerdown',()=>{wake();if(!document.hasFocus())takeKeys()});
+    on(document,'fullscreenchange',()=>{if(once&&!document.fullscreenElement)return close();try{raise()}catch{close()}});
+    }
+    for(const name of ['timeupdate','play','pause','volumechange','ratechange','durationchange','seeked','resize'])on(v,name,refresh);
+    on(host,'pointermove',wake);on(host,'pointerdown',()=>{wake();if(!inline&&!document.hasFocus())takeKeys()});
     // Before the shortcuts of the site.
     on(window,'keydown',e=>{
       if(!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey)return;
+      // In the page, the keys are for the site until the player is clicked.
+      if(inline&&!inside.activeElement)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
-      const uses={Escape:()=>document.fullscreenElement?document.exitFullscreen():close(),k:toggle,m:()=>{v.muted=!v.muted},f:()=>document.fullscreenEnabled&&full(),
+      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,quality.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:()=>{v.muted=!v.muted},f:fill,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
-        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next};
+        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose};
       if(!button)uses[' ']=toggle;
-      e.stopImmediatePropagation();
+      if(!inline||uses[e.key.length===1?e.key.toLowerCase():e.key]||button||range)e.stopImmediatePropagation();
+      if(!menu.hidden&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+        const lines=[...menu.children],i=lines.indexOf(inside.activeElement)+(e.key==='ArrowDown'?1:-1);
+        e.preventDefault();lines.at(i%lines.length).focus();
+        return wake();
+      }
       if(e.key==='Tab'||range&&e.key.startsWith('Arrow')||button&&(e.key===' '||e.key==='Enter'))return wake();
       const use=uses[e.key.length===1?e.key.toLowerCase():e.key];
       if(use){e.preventDefault();use();if(shown)wake()}
     },{capture:true});
-    for(const name of ['keyup','keypress'])on(window,name,e=>e.isTrusted&&e.stopImmediatePropagation(),{capture:true});
-    refresh();wake();
+    for(const name of ['keyup','keypress'])on(window,name,e=>e.isTrusted&&(!inline||inside.activeElement)&&e.stopImmediatePropagation(),{capture:true});
+    refresh();if(!inline)wake();
     return true;
   };
 
@@ -278,10 +604,18 @@
   // It answers `open`, `closed` or nothing, then `closed` once its player is over.
   const ASK='lys-player-open';
   const press=()=>{
-    if(shown){close();return 'closed'}
-    document.querySelectorAll('video').forEach(note);
     const v=videos()[0];
     return v&&open(v)?'open':'';
+  };
+  // The largest one wins, here or in a frame: beside a film there is often an advert, or a trailer that is out of sight.
+  const choose=async()=>{
+    if(shown&&!isInline){close();return 'closed'}
+    if(front.of)return pressFrames();
+    document.querySelectorAll('video').forEach(note);
+    const v=videos().filter(isShown).sort((a,b)=>area(b)-area(a)||a.paused-b.paused)[0];
+    const frame=Math.max(0,...[...document.querySelectorAll('iframe')].filter(f=>leads.has(f.contentWindow)).map(area));
+    if(v&&area(v)>=frame&&open(v))return 'open';
+    return await pressFrames()||(v&&open(v)?'open':press());
   };
   // What a site draws over its frame would hide the player inside, so the rest of the page is hidden meanwhile. Not with
   // a popover: the engine crashes when a frame in the top layer has just left the full screen. Only a frame that Lys has
@@ -294,7 +628,8 @@
     const around=[],stop=new AbortController;
     for(let e=f.parentElement;e;e=e.parentElement)around.push(e);
     lower=()=>{
-      lower=()=>{};takeKeys=()=>{};
+      lower=()=>{};takeKeys=()=>{};front.of=null;
+      if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
       stop.abort();
       f.removeAttribute(MARK);
       for(const e of around)e.removeAttribute(AROUND);
@@ -302,6 +637,7 @@
       for(const f of ends.splice(0))f();
     };
     document.adoptedStyleSheets=[...document.adoptedStyleSheets,front];
+    front.of=w;
     f.setAttribute(MARK,'');
     for(const e of around)e.setAttribute(AROUND,'');
     takeKeys=()=>{f.focus({preventScroll:true});port.postMessage('keys')};
@@ -316,27 +652,28 @@
   const pressFrames=async()=>{
     // The frames that told of a video come first, the last one before the others.
     const large=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
-    for(const f of new Set([...[...leads].reverse(),...large.map(f=>f.contentWindow)])){
+    for(const f of new Set([...(front.of?[front.of]:[]),...[...leads].reverse(),...large.map(f=>f.contentWindow)])){
       if(f.closed){leads.delete(f);continue}
       const {port1,port2}=new MessageChannel;
       let answered=false;
       const answer=new Promise(r=>{
-        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower()}else{answered=true;r(e.data)}};
+        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower();else if(e.data==='full'&&f===front.of)full()}else{answered=true;if(e.data==='open')lift(f,port1);r(e.data)}};
         setTimeout(r,leads.has(f)?3000:700,'');
       });
       f.postMessage(ASK,'*',[port2]);
       const a=await answer;
-      if(a==='open')lift(f,port1);
       if(a==='open'||a==='closed')return a;
     }
     return '';
   };
-  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function'){const a=press()||await pressFrames();if(a==='open')takeKeys();answer(a?'ok':'none')}});
+  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function'){const a=await choose();if(a==='open')takeKeys();answer(a?'ok':'none')}});
   // At worst, a site opens the player over its own frame.
   addEventListener('message',async e=>{
     if(e.data!==ASK||self===top||e.source!==parent||!e.ports[0])return;
     e.stopImmediatePropagation();
-    const port=e.ports[0],a=press()||await pressFrames();
+    const port=e.ports[0];
+    askFull=()=>port.postMessage('full');
+    const a=await choose();
     port.onmessage=e=>{if(e.data==='keys')takeKeys()};
     port.postMessage(a);
     if(a==='open')ends.push(()=>port.postMessage('closed'));

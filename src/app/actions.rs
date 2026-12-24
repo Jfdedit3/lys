@@ -356,6 +356,8 @@ impl App {
                 self.open_app_page(SETTINGS_URL);
             }
             Action::AnswerPermission(allow, remember) => self.answer_permission(allow, remember),
+            Action::AnswerPlayer(x) => self.answer_player(x),
+            Action::SetSitePlayer(choice) => self.set_site_player(choice),
             Action::SetPermission(kind, allow) => self.set_permission(kind, allow),
             Action::AskClearSite => {
                 self.site.confirming = true;

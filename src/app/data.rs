@@ -26,6 +26,8 @@ pub struct Data {
     pub(super) extensions_listed: bool,
     /// Hosts whose certificate was refused since Lys opened.
     pub(super) bad_certificates: HashSet<String>,
+    /// Hosts where the question about the player has shown since Lys started.
+    pub(super) player_asked: HashSet<String>,
     /// Pages of closed tabs, kept until their downloads finish.
     pub(super) lingering: Vec<Lingering>,
     pub(super) services: Vec<Service>,

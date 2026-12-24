@@ -1015,6 +1015,17 @@ impl App {
             };
             v.push(Item::action(icon, name, &t(state), Action::SetPermission(kind, next)));
         }
+        if self.data.settings.player_button
+            && (o.has_video || self.data.settings.player_sites.contains_key(host(&o.url)))
+        {
+            let (state, next) = match self.player_choice(o) {
+                None => ("ask", Some(true)),
+                Some(true) => ("allowed", Some(false)),
+                Some(false) if self.data.settings.player_replace == "ask" => ("blocked", None),
+                Some(false) => ("blocked", Some(true)),
+            };
+            v.push(Item::action(tools::VIDEO_GLYPH, "player_replace", &t(state), Action::SetSitePlayer(next)));
+        }
         if self.data.settings.force_dark {
             let name = if self.is_site_light() { "darken" } else { "keep_light" };
             v.push(Item::action("\u{E793}", name, "", Action::ToggleSiteDarkening));
@@ -1033,7 +1044,8 @@ impl App {
         v
     }
     fn ask_items(&self) -> Vec<Item> {
-        let Some(request) = self.active_tab().and_then(|o| o.requests.first()) else { return vec![] };
+        let Some(o) = self.active_tab() else { return vec![] };
+        let Some(request) = o.requests.first() else { return self.player_items(o) };
         let (_, name, icon) = engine::PERMISSIONS[request.kind];
         vec![
             Item::info("\u{E774}", host(&request.origin).trim_end_matches('/').into(), ""),
@@ -1042,6 +1054,18 @@ impl App {
             Item::action("\u{E73E}", "allow", "", Action::AnswerPermission(true, true)),
             Item::action("\u{E916}", "allow_once", "", Action::AnswerPermission(true, false)),
             Item::action("\u{E711}", "block", "", Action::AnswerPermission(false, true)),
+        ]
+    }
+    fn player_items(&self, o: &Tab) -> Vec<Item> {
+        let answer = |glyph, name, x| Item::action(glyph, name, "", Action::AnswerPlayer(x));
+        vec![
+            Item::info("\u{E774}", host(&o.url).into(), ""),
+            Item::info(tools::VIDEO_GLYPH, t("player_replace_ask"), ""),
+            Item::separator(),
+            answer("\u{E73E}", "player_replace_site", PlayerAnswer::Site),
+            answer("\u{E774}", "player_replace_all", PlayerAnswer::Everywhere),
+            answer("\u{E916}", "allow_once", PlayerAnswer::Once),
+            answer("\u{E711}", "player_replace_never", PlayerAnswer::Never),
         ]
     }
     fn login_items(&self) -> Vec<Item> {

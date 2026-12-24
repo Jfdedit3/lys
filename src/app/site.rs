@@ -70,6 +70,20 @@ pub(super) struct Offer {
     pub known: bool,
 }
 
+/// What the user answers when a site has a video.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlayerAnswer {
+    Site,
+    Everywhere,
+    Once,
+    Never,
+}
+fn replace_player(o: &Tab, on: bool) {
+    if let Some(p) = o.page() {
+        p.run_script(&format!("dispatchEvent(new CustomEvent('lys-player-replace',{{detail:{on}}}))"));
+    }
+}
+
 impl App {
     pub(super) fn connection(&self, o: &Tab) -> Connection {
         if o.url.starts_with("https:") {
@@ -93,18 +107,26 @@ impl App {
         // A preview has no address field to ask from, so it must become a tab first.
         let Some(o) = self.tab_mut(id).filter(|o| o.glance_of.is_none()) else { return };
         o.requests.push(request);
-        if id == self.active && !self.popover.is_open(PopoverKind::Ask) {
+        // With a single request, an open question is the one about the player, which can wait.
+        let first = o.requests.len() == 1;
+        if id == self.active && (first || !self.popover.is_open(PopoverKind::Ask)) {
             self.show_requests();
         }
     }
     /// Opens the question of the active page, if it has one. A window in the background only marks its address.
     pub(super) fn show_requests(&mut self) {
-        let waiting = self.active_tab().is_some_and(|o| !o.requests.is_empty());
+        let waiting = self.active_tab().is_some_and(|o| !o.requests.is_empty() || o.wishes_player);
         if self.popover.is_open(PopoverKind::Ask) {
             self.close_popover();
         }
         let in_front = window::is_foreground(self.hwnd) || window::is_foreground(self.popover_hwnd);
         if waiting && !self.bar.open && in_front {
+            // The question about the player shows once, and does not come back when it is closed.
+            if let Some(o) = self.active_tab_mut().filter(|o| o.requests.is_empty()) {
+                o.wishes_player = false;
+                let h = host(&o.url).to_string();
+                self.data.player_asked.insert(h);
+            }
             self.open_popover(PopoverKind::Ask);
         }
     }
@@ -142,6 +164,83 @@ impl App {
     pub(super) fn set_permission(&mut self, kind: engine::Permission, allow: Option<bool>) {
         if let Some((o, p)) = self.active_tab().and_then(|o| Some((o, o.page()?))) {
             p.set_permission(o.id, store::origin(&o.url), kind, allow);
+        }
+    }
+
+    // The player of Lys in the place of the one of a site
+    /// Whether it may, or nothing when the user has not said.
+    pub(super) fn player_choice(&self, o: &Tab) -> Option<bool> {
+        let (s, h) = (&self.data.settings, host(&o.url));
+        if o.player_once.as_deref() == Some(h) {
+            return Some(true);
+        }
+        s.player_sites.get(h).copied().or(match s.player_replace.as_str() {
+            "all" => Some(true),
+            "none" => Some(false),
+            _ => None,
+        })
+    }
+    pub(super) fn player_wished(&mut self, id: u64) {
+        let Some(o) = self.index_of(id).map(|i| &self.tabs[i]).filter(|o| o.is_site()) else { return };
+        match self.player_choice(o) {
+            Some(true) => replace_player(o, true),
+            Some(false) => {}
+            None if o.glance_of.is_some() || self.data.player_asked.contains(host(&o.url)) => {}
+            None => {
+                if let Some(o) = self.tab_mut(id) {
+                    o.wishes_player = true;
+                }
+                if id == self.active && !self.popover.is_open(PopoverKind::Ask) {
+                    self.show_requests();
+                }
+            }
+        }
+    }
+    pub(super) fn answer_player(&mut self, answer: PlayerAnswer) {
+        let Some(h) = self.active_tab().filter(|o| o.is_site()).map(|o| host(&o.url).to_string()) else { return };
+        match answer {
+            PlayerAnswer::Site => return self.set_site_player(Some(true)),
+            PlayerAnswer::Never => return self.set_site_player(Some(false)),
+            PlayerAnswer::Everywhere => {
+                self.data.settings.player_replace = "all".into();
+                self.data.settings.player_sites.remove(&h);
+                (self.data.dirty, self.data.changed.settings) = (true, true);
+            }
+            PlayerAnswer::Once => {
+                if let Some(o) = self.active_tab_mut() {
+                    o.player_once = Some(h);
+                }
+            }
+        }
+        self.apply_player_choice();
+    }
+    pub(super) fn set_site_player(&mut self, choice: Option<bool>) {
+        let Some(h) = self.active_tab().filter(|o| o.is_site()).map(|o| host(&o.url).to_string()) else { return };
+        if let Some(o) = self.active_tab_mut() {
+            o.player_once = None;
+        }
+        self.data.player_asked.remove(&h);
+        // A private window leaves no trace of its sites.
+        if self.private {
+            if let Some(o) = self.active_tab_mut().filter(|_| choice == Some(true)) {
+                o.player_once = Some(h);
+            } else {
+                self.data.player_asked.insert(h);
+            }
+        } else {
+            match choice {
+                Some(x) => self.data.settings.player_sites.insert(h, x),
+                None => self.data.settings.player_sites.remove(&h),
+            };
+            (self.data.dirty, self.data.changed.settings) = (true, true);
+        }
+        self.apply_player_choice();
+        self.refresh_site_panel();
+    }
+    /// Tells every page whether the player of Lys takes the place of its own.
+    pub(super) fn apply_player_choice(&self) {
+        for o in self.tabs.iter().filter(|o| o.has_video) {
+            replace_player(o, self.data.settings.player_button && self.player_choice(o) == Some(true));
         }
     }
 
