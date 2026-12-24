@@ -299,6 +299,7 @@ const tests = {
   const run = async ([name, test]) => {
     const p = await browser.newPage({ viewport: { width: 1100, height: 700 } });
     const say = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', `${name}: ${what}`); if (!ok) failed++; };
+    p.on('console', m => m.text().startsWith('WHY') && console.log(m.text().slice(0, 400)));
     p.on('pageerror', e => say(false, e.message));
     p.replace = on => p.evaluate(on => { dispatchEvent(new CustomEvent('lys-player-replace', { detail: on })); }, on);
     // The answer of Lys to the last question.

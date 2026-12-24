@@ -399,8 +399,8 @@
     (async()=>{
       const device=await getGpu();
       if(over)return;
-      device.lost.then(()=>quit());
-      device.addEventListener('uncapturederror',()=>quit(),{signal:stop.signal});
+      device.lost.then(i=>{console.log('WHY lost',i.reason,i.message);quit()});
+      device.addEventListener('uncapturederror',e=>{console.log('WHY error',e.error.constructor.name,e.error.message);quit()},{signal:stop.signal});
       const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
       const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
       const pipelines=await Promise.all(graph.passes.map(p=>{
@@ -461,6 +461,7 @@
           if(v.videoWidth!==width||v.videoHeight!==height)build();
           draw();errors=0;
         }catch(e){
+          console.log('WHY draw',e.name,e.message,width,height);
           if(e.name==='SecurityError'||++errors>5)quit();
           return;
         }
@@ -480,7 +481,7 @@
       // The engine sometimes forgets to tell of the next picture after a jump.
       on('timeupdate',()=>{if(!v.paused&&!v.seeking&&performance.now()-last>600){veil();last=performance.now();arm()}});
       step();
-    })().catch(()=>quit());
+    })().catch(e=>{console.log('WHY start',e.name,e.message);quit()});
     return end;
   };
 

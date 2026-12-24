@@ -1,0 +1,17 @@
+name: Player reason
+on:
+  push:
+    branches: [claude/magical-fermi-pt8o4a]
+permissions:
+  contents: read
+jobs:
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          npm install --no-save --no-package-lock playwright-core@1.66.1
+          google-chrome --version
+          node tests/player/test.js animeFrame || true
+          echo ONE PROCESS; sed -i "s/'--ignore-gpu-blocklist'/'--ignore-gpu-blocklist','--disable-site-isolation-trials','--disable-features=IsolateOrigins,site-per-process'/" tests/player/test.js; node tests/player/test.js animeFrame || true
