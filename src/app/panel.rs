@@ -125,10 +125,10 @@ impl App {
             if let Some(id) = self.tabs.iter().find(|o| o.url == url).map(|o| o.id) {
                 self.select(id);
             }
-        } else if let Some((w, h)) = m.strip_prefix("size").and_then(|x| x.split_once('x')) {
-            if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
-                self.size_panel(w, h);
-            }
+        } else if let Some((w, h)) = m.strip_prefix("size").and_then(|x| x.split_once('x'))
+            && let (Ok(w), Ok(h)) = (w.parse(), h.parse())
+        {
+            self.size_panel(w, h);
         }
     }
     fn size_panel(&mut self, w: f32, h: f32) {

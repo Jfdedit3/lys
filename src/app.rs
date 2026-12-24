@@ -721,6 +721,8 @@ pub struct Tab {
     notifies: bool,
     /// Form that was just sent, until the site accepts it.
     sent: Option<SentLogin>,
+    /// Site whose passwords were last shown because of a form, and when.
+    offered_logins: Option<(String, Instant)>,
     has_input: bool,
     /// Requests stopped since the page opened.
     blocked: u32,
@@ -774,6 +776,7 @@ impl Tab {
             themes: false,
             notifies: false,
             sent: None,
+            offered_logins: None,
             has_input: false,
             blocked: 0,
             picking: false,
@@ -1364,10 +1367,10 @@ impl App {
         if c.language {
             self.follow_language();
             self.reload_app_pages();
-        } else if c.settings {
-            if let Some(id) = self.tabs.iter().find(|o| o.url == SETTINGS_URL).map(|o| o.id) {
-                self.load(id);
-            }
+        } else if c.settings
+            && let Some(id) = self.tabs.iter().find(|o| o.url == SETTINGS_URL).map(|o| o.id)
+        {
+            self.load(id);
         }
         if c.theme || c.spaces.is_some() {
             self.refresh_theme();
@@ -1489,10 +1492,10 @@ impl App {
                 self.panel_replaced(id);
             }
             Event::TitleChanged(id, s) => {
-                if let Some(o) = self.tab_mut(id) {
-                    if !o.is_app_page() {
-                        o.title = s;
-                    }
+                if let Some(o) = self.tab_mut(id)
+                    && !o.is_app_page()
+                {
+                    o.title = s;
                 }
                 if id == self.active {
                     self.title();
@@ -1501,10 +1504,11 @@ impl App {
             }
             Event::UrlChanged(id, s) => {
                 let had_tools = self.has_local_tools();
-                if let Some(o) = self.tab_mut(id) {
-                    if !o.is_app_page() && s != "about:blank" {
-                        o.url = s;
-                    }
+                if let Some(o) = self.tab_mut(id)
+                    && !o.is_app_page()
+                    && s != "about:blank"
+                {
+                    o.url = s;
                 }
                 if self.has_local_tools() != had_tools {
                     self.layout();
@@ -1731,10 +1735,12 @@ impl App {
             Event::DataCleared(id) => self.send(id, "cleared", true.into()),
             Event::Suspended(id, ok) => {
                 let shown = self.visible.contains(&id);
-                if let Some(o) = self.tab_mut(id) {
-                    if ok && !shown && o.page.is_some() {
-                        o.state = TabState::Asleep;
-                    }
+                if let Some(o) = self.tab_mut(id)
+                    && ok
+                    && !shown
+                    && o.page.is_some()
+                {
+                    o.state = TabState::Asleep;
                 }
             }
             Event::PageFullScreen(id, b) => {

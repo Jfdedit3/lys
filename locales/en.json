@@ -211,6 +211,8 @@
   "erase_action": "Delete everything",
   "erase_confirm": "Lys settings, tabs, favorites, history, cookies and passwords will be deleted from this computer, and running downloads will stop. This cannot be undone. Files you already downloaded stay where they are.",
   "erase_failed": "Some data is still in use and could not be deleted. Start Lys again to finish deleting it.",
+  "files_damaged": "Lys could not read some of its files, so it starts without what they held. Nothing was erased: they are still in {0}\n\n{1}",
+  "save_failed": "Lys could not save to the disk. Check that there is room left",
   "import_title": "Import from another browser",
   "import_browser": "Browser",
   "import_favorites_hint": "With their folders, without duplicates",

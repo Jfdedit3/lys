@@ -211,6 +211,8 @@
   "erase_action": "全部删除",
   "erase_confirm": "Lys 的设置、标签页、收藏、历史记录、Cookie 和密码将从这台电脑上删除，正在进行的下载会停止。此操作无法撤销。已下载的文件会保留。",
   "erase_failed": "部分数据仍在使用，无法删除。请重新启动 Lys 以完成删除。",
+  "files_damaged": "Lys 无法读取部分文件，因此启动时不包含其中的内容。没有任何内容被删除，文件仍在：{0}\n\n{1}",
+  "save_failed": "Lys 无法保存到磁盘。请检查是否还有可用空间",
   "import_title": "从其他浏览器导入",
   "import_browser": "浏览器",
   "import_favorites_hint": "包含文件夹，不重复",

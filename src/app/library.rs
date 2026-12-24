@@ -301,10 +301,10 @@ impl App {
         let _ = engine::watch_download(&operation, id);
         window::check_download(id);
         self.data.downloads.push(Download { saved, tab, private, operation: Some(operation) });
-        if self.data.downloads.len() > MAX_DOWNLOADS {
-            if let Some(i) = self.data.downloads.iter().position(|d| d.operation.is_none()) {
-                self.data.downloads.remove(i);
-            }
+        if self.data.downloads.len() > MAX_DOWNLOADS
+            && let Some(i) = self.data.downloads.iter().position(|d| d.operation.is_none())
+        {
+            self.data.downloads.remove(i);
         }
         self.close_if_empty(tab);
         // A short download can end before its events are connected.
@@ -319,12 +319,12 @@ impl App {
     /// A closed page no longer reports its downloads, so it stays hidden until they end.
     pub(super) fn keep_downloading(&mut self, i: usize) {
         let o = &mut self.tabs[i];
-        if self.data.is_downloading(o.id) {
-            if let Some(page) = o.page.take() {
-                page.visible(false);
-                page.mute();
-                self.data.lingering.push(Lingering { tab: o.id, private: self.private, page });
-            }
+        if self.data.is_downloading(o.id)
+            && let Some(page) = o.page.take()
+        {
+            page.visible(false);
+            page.mute();
+            self.data.lingering.push(Lingering { tab: o.id, private: self.private, page });
         }
     }
     pub(super) fn download_changed(&mut self, id: u64) {

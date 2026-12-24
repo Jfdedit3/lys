@@ -53,6 +53,9 @@ pub(super) struct SiteDetails {
     pub confirming: bool,
 }
 
+/// How long the list of accounts stays closed on a site after it was shown.
+const OFFER_LOGINS_AGAIN: Duration = Duration::from_secs(300);
+
 /// Name and password of a form that the user has just sent.
 pub(super) struct SentLogin {
     pub host: String,
@@ -254,12 +257,21 @@ impl App {
         let h = host(url);
         self.data.logins.iter().enumerate().filter(|(_, l)| l.host == h).map(|x| x.0).collect()
     }
-    /// The user entered a sign-in form. With several accounts, the key of the address field lets them choose.
+    /// The user entered a sign-in form, or so the page says: any script in it can send this message. So nothing is
+    /// filled in here. The accounts are shown, and the password only goes to the page once the user picks one.
     pub(super) fn login_focused(&mut self, id: u64) {
-        let Some(o) = self.active_tab().filter(|o| o.id == id) else { return };
-        if let [i] = self.logins_for(&o.url)[..] {
-            self.fill_login(i);
+        let Some(o) = self.active_tab().filter(|o| o.id == id && !self.logins_for(&o.url).is_empty()) else { return };
+        // The form gets the keyboard back when the list closes, which must not open it again.
+        let site = store::origin(&o.url).to_string();
+        let recent = |x: &(String, Instant)| x.0 == site && x.1.elapsed() < OFFER_LOGINS_AGAIN;
+        let busy = self.bar.open || self.popover.is_any_open() || !window::is_foreground(self.hwnd);
+        if busy || o.offered_logins.as_ref().is_some_and(recent) {
+            return;
         }
+        if let Some(o) = self.tab_mut(id) {
+            o.offered_logins = Some((site, Instant::now()));
+        }
+        self.open_popover(PopoverKind::Logins);
     }
     pub(super) fn fill_login(&mut self, i: usize) {
         let Some(o) = self.active_tab().filter(|o| self.logins_for(&o.url).contains(&i)) else { return };
@@ -305,7 +317,9 @@ impl App {
         (self.data.dirty, self.data.changed.settings) = (true, true);
     }
     fn logins_changed(&mut self) {
-        passwords::save(&self.data.logins);
+        if !passwords::save(&self.data.logins) {
+            self.save_failed();
+        }
         self.data.changed.logins = true;
         self.send_logins();
     }

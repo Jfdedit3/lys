@@ -30,10 +30,9 @@ impl Login {
 pub fn load() -> Vec<Login> {
     store::load(FILE).unwrap_or_default()
 }
-pub fn save(v: &[Login]) {
-    if let Ok(b) = serde_json::to_vec(v) {
-        store::write(FILE, &b);
-    }
+/// Returns `false` if they could not be written.
+pub fn save(v: &[Login]) -> bool {
+    serde_json::to_vec(v).is_ok_and(|b| store::write(FILE, &b))
 }
 /// Adds the passwords of a CSV file made by a browser or a password manager.
 /// Returns how many are new or different, or `None` if the file has no such columns.
@@ -85,10 +84,9 @@ pub fn take_from_engine(v: &mut Vec<Login>) -> bool {
             }
         })
     });
-    if changed {
-        save(v);
-    }
-    read.is_some() && complete
+    // The engine keeps them until they are safe here.
+    let saved = !changed || save(v);
+    read.is_some() && complete && saved
 }
 fn decrypt(secret: &[u8], key: Option<&[u8]>) -> Option<String> {
     let rest = secret.strip_prefix(b"v10")?;

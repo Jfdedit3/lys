@@ -151,10 +151,11 @@ impl App {
         }
         show(self.page_host, region.is_some());
         unsafe {
-            if self.is_full() && self.active_split().is_none() {
-                if let Some(shape) = region.take() {
-                    let _ = DeleteObject(shape.into());
-                }
+            if self.is_full()
+                && self.active_split().is_none()
+                && let Some(shape) = region.take()
+            {
+                let _ = DeleteObject(shape.into());
             }
             if let Some(region) = region {
                 uncovered(region, a);

@@ -3,8 +3,12 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     fs,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use windows::{Win32::UI::Shell::AssocIsDangerous, core::HSTRING};
 
@@ -589,20 +593,87 @@ pub fn usual_dir() -> PathBuf {
 pub fn is_new_profile() -> bool {
     !profile_dir().join("session.json").exists()
 }
-/// Writes to a temporary file, then renames it, so a crash cannot corrupt the original.
-pub fn write(name: &str, bytes: &[u8]) {
-    write_file(&profile_dir().join(name), bytes);
+
+/// A saved file that Lys could not use.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Damaged {
+    /// It makes no sense. Kept under this other name.
+    Kept(String),
+    /// Windows does not let Lys read it. Nothing is written over it until the next start.
+    Closed(String),
 }
-pub fn write_file(file: &Path, bytes: &[u8]) {
+static DAMAGED: Mutex<Vec<Damaged>> = Mutex::new(vec![]);
+static WRITE_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Names of the files that could not be read since the start.
+pub fn damaged() -> Vec<String> {
+    let v = DAMAGED.lock().unwrap_or_else(|e| e.into_inner());
+    v.iter().map(|(Damaged::Kept(name) | Damaged::Closed(name))| name.clone()).collect()
+}
+/// Whether something could not be written since the start.
+pub fn has_failed() -> bool {
+    WRITE_FAILED.load(Ordering::Relaxed)
+}
+/// Returns `false` if the file could not be written. The one that was there is then intact.
+pub fn write(name: &str, bytes: &[u8]) -> bool {
+    let closed = Damaged::Closed(name.into());
+    let fine = !DAMAGED.lock().unwrap_or_else(|e| e.into_inner()).contains(&closed)
+        && write_file(&profile_dir().join(name), bytes);
+    if !fine {
+        WRITE_FAILED.store(true, Ordering::Relaxed);
+    }
+    fine
+}
+/// Writes to a temporary file, then renames it, so a crash cannot corrupt the original. The content reaches the disk
+/// before the name does: otherwise a power cut could leave an empty file.
+pub fn write_file(file: &Path, bytes: &[u8]) -> bool {
+    // Most files are the same as the last time, and waiting for the disk is slow.
+    if fs::metadata(file).is_ok_and(|m| m.len() == bytes.len() as u64) && fs::read(file).is_ok_and(|b| b == bytes) {
+        return true;
+    }
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(".tmp");
-    if fs::write(&tmp, bytes).is_ok() {
-        let _ = fs::rename(tmp, file);
+    let written = fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(bytes)?;
+        f.sync_all()
+    });
+    written.and_then(|_| fs::rename(tmp, file)).is_ok()
+}
+/// `None` when the file is missing, or when it is damaged. In that case it is put aside, because the next `write`
+/// would replace it by almost nothing.
+pub fn load<T: for<'a> Deserialize<'a>>(name: &str) -> Option<T> {
+    let (value, damaged) = load_file(&profile_dir().join(name), name);
+    if let Some(d) = damaged {
+        let mut v = DAMAGED.lock().unwrap_or_else(|e| e.into_inner());
+        if !v.contains(&d) {
+            v.push(d);
+        }
+    }
+    value
+}
+fn load_file<T: for<'a> Deserialize<'a>>(file: &Path, name: &str) -> (Option<T>, Option<Damaged>) {
+    let mut tries = 0;
+    let bytes = loop {
+        match fs::read(file) {
+            Ok(b) => break b,
+            Err(e) if e.kind() == ErrorKind::NotFound => return (None, None),
+            // An antivirus or a backup can hold it for a moment.
+            Err(_) if tries < 10 => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(_) => return (None, Some(Damaged::Closed(name.into()))),
+        }
+        tries += 1;
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(v) => (Some(v), None),
+        Err(_) => {
+            let kept = format!("{name}{ASIDE}{}", now());
+            let moved = fs::rename(file, file.with_file_name(&kept)).is_ok();
+            (None, Some(if moved { Damaged::Kept(kept) } else { Damaged::Closed(name.into()) }))
+        }
     }
 }
-pub fn load<T: for<'a> Deserialize<'a>>(name: &str) -> Option<T> {
-    serde_json::from_slice(&fs::read(profile_dir().join(name)).ok()?).ok()
-}
+/// Between the name of a damaged file and the time when it was put aside.
+const ASIDE: &str = ".damaged-";
 
 const ERASE_MARK: &str = "erase";
 /// Asks the next start to delete the profile, because the engine keeps its files open until it exits.
@@ -637,6 +708,12 @@ fn erase(d: &Path) -> bool {
     for f in FILES.iter().flat_map(|f| [f.to_string(), format!("{f}.tmp")]) {
         let f = d.join(f);
         ok &= !f.exists() || fs::remove_file(f).is_ok();
+    }
+    for e in fs::read_dir(d).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.split_once(ASIDE).is_some_and(|x| FILES.contains(&x.0)) {
+            ok &= fs::remove_file(e.path()).is_ok();
+        }
     }
     for f in
         ["icons", "engine", "extensions", "import", "translate", "filters", crate::backup::FOLDER].map(|f| d.join(f))
@@ -889,13 +966,37 @@ mod tests {
     fn erases_only_its_own_files() {
         let d = std::env::temp_dir().join(format!("lys-erase-{}", std::process::id()));
         fs::create_dir_all(d.join("engine/a")).unwrap();
-        for f in ["session.json", "history.json.tmp", "engine/a/b", "notes.txt"] {
+        let aside = "passwords.json.damaged-5";
+        for f in ["session.json", "history.json.tmp", "engine/a/b", "notes.txt", aside] {
             fs::write(d.join(f), b"x").unwrap();
         }
         assert!(erase(&d));
-        let left = ["session.json", "history.json.tmp", "engine", "notes.txt"].map(|f| d.join(f).exists());
+        let left = ["session.json", "history.json.tmp", "engine", aside, "notes.txt"].map(|f| d.join(f).exists());
         let _ = fs::remove_dir_all(&d);
-        assert_eq!(left, [false, false, false, true]);
+        assert_eq!(left, [false, false, false, false, true]);
+    }
+    #[test]
+    fn keeps_damaged_files() {
+        let d = std::env::temp_dir().join(format!("lys-damaged-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let file = d.join("a.json");
+        assert_eq!(load_file::<Vec<u32>>(&file, "a.json"), (None, None));
+        assert!(write_file(&file, b"[1,2]") && write_file(&file, b"[1,2]"));
+        assert_eq!(load_file(&file, "a.json"), (Some(vec![1, 2]), None));
+        // Half of a file, or one from another version.
+        for bad in ["[1,", "", "{}"] {
+            fs::write(&file, bad).unwrap();
+            let (value, damaged) = load_file::<Vec<u32>>(&file, "a.json");
+            let Some(Damaged::Kept(kept)) = damaged else { panic!("{damaged:?}") };
+            assert_eq!(value, None);
+            assert!(write_file(&file, b"[]"));
+            assert_eq!(fs::read_to_string(d.join(kept)).unwrap(), bad);
+        }
+        // A folder can be neither read nor replaced.
+        fs::create_dir(d.join("b.json")).unwrap();
+        assert_eq!(load_file::<Vec<u32>>(&d.join("b.json"), "b.json").1, Some(Damaged::Closed("b.json".into())));
+        assert!(!write_file(&d.join("b.json"), b"[]"));
+        fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn reads_sessions_with_one_window() {

@@ -211,6 +211,8 @@
   "erase_action": "Usuń wszystko",
   "erase_confirm": "Ustawienia, karty, ulubione, historia, pliki cookie i hasła Lys zostaną usunięte z tego komputera, a trwające pobierania zatrzymane. Tego nie można cofnąć. Pobrane już pliki pozostaną na miejscu.",
   "erase_failed": "Niektóre dane są nadal używane i nie zostały usunięte. Uruchom Lys ponownie, aby dokończyć usuwanie.",
+  "files_damaged": "Lys nie mógł odczytać niektórych swoich plików i uruchamia się bez ich zawartości. Nic nie zostało usunięte: nadal są w {0}\n\n{1}",
+  "save_failed": "Lys nie mógł zapisać danych na dysku. Sprawdź, czy jest wolne miejsce",
   "import_title": "Importuj z innej przeglądarki",
   "import_browser": "Przeglądarka",
   "import_favorites_hint": "Z folderami, bez duplikatów",

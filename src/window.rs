@@ -631,6 +631,12 @@ pub fn run() -> Result<()> {
             data.last_window = saved.pop();
         }
         DATA.set(data);
+        let damaged = store::damaged();
+        if !damaged.is_empty() {
+            let folder = store::profile_dir().to_string_lossy().into_owned();
+            let names = damaged.join("\n");
+            show_error(&i18n::t("files_damaged").replace("{0}", &folder).replace("{1}", &names));
+        }
         extensions::tidy();
         with_data(|d| start_engine(&d.settings));
         // The main window comes last, so that it ends up in front.
@@ -960,6 +966,11 @@ fn save() {
     v.sort_by_key(|h| Some(*h) != first);
     let saved = v.into_iter().filter_map(saved_window).collect();
     with_data(|d| d.save(saved));
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if store::has_failed() && !SAID.load(Ordering::Relaxed) {
+        let said = first.and_then(|h| with_app(h, |a| a.save_failed()));
+        SAID.store(said == Some(true), Ordering::Relaxed);
+    }
 }
 /// Pages must be released before their host window.
 fn destroy(h: HWND) {
@@ -2318,10 +2329,10 @@ fn save_dialog(owner: HWND, usual: &std::path::Path) -> Result<String> {
             d.SetFileName(&HSTRING::from(name))?;
         }
         let last = LAST_FOLDER.with_borrow(|f| f.clone()).filter(|f| f.is_dir());
-        if let Some(folder) = last.or_else(|| usual.parent().map(Into::into)) {
-            if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder.as_os_str()), None) {
-                d.SetFolder(&i)?;
-            }
+        if let Some(folder) = last.or_else(|| usual.parent().map(Into::into))
+            && let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(folder.as_os_str()), None)
+        {
+            d.SetFolder(&i)?;
         }
         d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM)?;
         d.Show(Some(owner))?;

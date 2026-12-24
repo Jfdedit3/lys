@@ -296,6 +296,11 @@ impl App {
     pub(super) fn is_hidden_test(&self) -> bool {
         cfg!(debug_assertions) && std::env::var_os("LYS_TEST_FAST_SLEEP").is_some()
     }
+    /// Says that nothing reaches the disk. Returns whether it could be shown.
+    pub fn save_failed(&mut self) -> bool {
+        self.say("\u{E7BA}", "save_failed", vec![]);
+        self.popover.is_open(PopoverKind::Answer)
+    }
     fn say_text(&mut self, icon: &'static str, text: String, more: Vec<Item>) {
         let mut v = vec![Item::info(icon, text, "")];
         v.extend(more);

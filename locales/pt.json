@@ -211,6 +211,8 @@
   "erase_action": "Excluir tudo",
   "erase_confirm": "As configurações, abas, favoritos, histórico, cookies e senhas do Lys serão excluídos deste computador, e os downloads em andamento vão parar. Isso não pode ser desfeito. Os arquivos já baixados continuam onde estão.",
   "erase_failed": "Alguns dados ainda estão em uso e não puderam ser excluídos. Abra o Lys de novo para terminar.",
+  "files_damaged": "O Lys não conseguiu ler alguns dos seus ficheiros e inicia sem o conteúdo deles. Nada foi apagado: continuam em {0}\n\n{1}",
+  "save_failed": "O Lys não conseguiu guardar no disco. Verifica se ainda há espaço",
   "import_title": "Importar de outro navegador",
   "import_browser": "Navegador",
   "import_favorites_hint": "Com as pastas, sem duplicados",

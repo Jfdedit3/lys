@@ -211,6 +211,8 @@
   "erase_action": "Her şeyi sil",
   "erase_confirm": "Lys ayarları, sekmeler, sık kullanılanlar, geçmiş, çerezler ve parolalar bu bilgisayardan silinir, süren indirmeler durur. Bu işlem geri alınamaz. İndirdiğiniz dosyalar yerinde kalır.",
   "erase_failed": "Bazı veriler hâlâ kullanıldığı için silinemedi. Silme işlemini bitirmek için Lys'i yeniden başlatın.",
+  "files_damaged": "Lys bazı dosyalarını okuyamadı ve içerikleri olmadan başlıyor. Hiçbir şey silinmedi: dosyalar hâlâ {0} klasöründe\n\n{1}",
+  "save_failed": "Lys diske kaydedemedi. Boş yer kalıp kalmadığını kontrol et",
   "import_title": "Başka tarayıcıdan içe aktar",
   "import_browser": "Tarayıcı",
   "import_favorites_hint": "Klasörleriyle, yinelenenler olmadan",

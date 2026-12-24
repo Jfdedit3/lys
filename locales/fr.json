@@ -211,6 +211,8 @@
   "erase_action": "Tout supprimer",
   "erase_confirm": "Les réglages, onglets, favoris, historique, cookies et mots de passe de Lys seront supprimés de cet ordinateur, et les téléchargements en cours s'arrêteront. C'est définitif. Les fichiers déjà téléchargés restent à leur place.",
   "erase_failed": "Certaines données sont encore utilisées et n'ont pas pu être supprimées. Relance Lys pour terminer la suppression.",
+  "files_damaged": "Lys n'a pas pu lire certains de ses fichiers et démarre sans leur contenu. Rien n'a été effacé : ils sont toujours dans {0}\n\n{1}",
+  "save_failed": "Lys n'a pas pu enregistrer sur le disque. Vérifie qu'il reste de la place",
   "import_title": "Importer depuis un autre navigateur",
   "import_browser": "Navigateur",
   "import_favorites_hint": "Avec leurs dossiers, sans doublons",

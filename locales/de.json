@@ -211,6 +211,8 @@
   "erase_action": "Alles löschen",
   "erase_confirm": "Einstellungen, Tabs, Favoriten, Verlauf, Cookies und Passwörter von Lys werden von diesem Computer gelöscht, laufende Downloads werden abgebrochen. Das lässt sich nicht rückgängig machen. Bereits heruntergeladene Dateien bleiben erhalten.",
   "erase_failed": "Einige Daten werden noch verwendet und konnten nicht gelöscht werden. Starte Lys erneut, um das Löschen abzuschließen.",
+  "files_damaged": "Lys konnte einige seiner Dateien nicht lesen und startet ohne ihren Inhalt. Nichts wurde gelöscht: Sie liegen weiterhin in {0}\n\n{1}",
+  "save_failed": "Lys konnte nicht auf die Festplatte speichern. Prüfe, ob noch Platz frei ist",
   "import_title": "Aus einem anderen Browser importieren",
   "import_browser": "Browser",
   "import_favorites_hint": "Mit Ordnern, ohne Duplikate",

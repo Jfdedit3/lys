@@ -121,10 +121,10 @@ fn read_lines(items: &ICoreWebView2ContextMenuItemCollection) -> Result<Vec<Menu
 /// Without the mark of the key that opens an entry: `Cop&y` is `Copy`, and `コピー(&C)` is `コピー`.
 fn plain_label(s: &str) -> String {
     let mut s = s.to_string();
-    if let Some(i) = s.find("(&") {
-        if let Some(end) = s[i..].find(')') {
-            s.replace_range(i..=i + end, "");
-        }
+    if let Some(i) = s.find("(&")
+        && let Some(end) = s[i..].find(')')
+    {
+        s.replace_range(i..=i + end, "");
     }
     s.replace("&&", "\u{1}").replace('&', "").replace('\u{1}', "&").trim().into()
 }

@@ -143,10 +143,10 @@ impl App {
                 }
             }
             Action::ToggleMute(id) => {
-                if let Some(o) = self.tab_mut(id) {
-                    if let Some(p) = &o.page {
-                        o.muted = p.toggle_mute();
-                    }
+                if let Some(o) = self.tab_mut(id)
+                    && let Some(p) = &o.page
+                {
+                    o.muted = p.toggle_mute();
                 }
             }
             Action::Duplicate(id) => {

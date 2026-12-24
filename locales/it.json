@@ -211,6 +211,8 @@
   "erase_action": "Elimina tutto",
   "erase_confirm": "Impostazioni, schede, preferiti, cronologia, cookie e password di Lys verranno eliminati da questo computer e i download in corso si fermeranno. L'operazione è definitiva. I file già scaricati restano dove sono.",
   "erase_failed": "Alcuni dati sono ancora in uso e non sono stati eliminati. Riavvia Lys per completare l'eliminazione.",
+  "files_damaged": "Lys non è riuscito a leggere alcuni dei suoi file e si avvia senza il loro contenuto. Niente è stato cancellato: sono ancora in {0}\n\n{1}",
+  "save_failed": "Lys non è riuscito a salvare sul disco. Controlla che ci sia ancora spazio",
   "import_title": "Importa da un altro browser",
   "import_browser": "Browser",
   "import_favorites_hint": "Con le cartelle, senza duplicati",

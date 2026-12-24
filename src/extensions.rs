@@ -291,6 +291,10 @@ fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
     let content = fs::read(&package);
     let _ = fs::remove_file(&package);
     let content = content.ok().filter(|_| received.is_ok()).ok_or("extension_not_received")?;
+    // What the stores answer for an extension that they only have for older engines.
+    if content.is_empty() {
+        return Err("extension_not_supported");
+    }
     // The folder only gets its final name once it is complete.
     let part = root().join(format!("{id}.part"));
     let _ = fs::remove_dir_all(&part);

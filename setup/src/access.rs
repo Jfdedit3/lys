@@ -193,7 +193,7 @@ pub fn announce(h: HWND) {
         let (text, id) = (BSTR::from(texts.join(". ")), BSTR::from("lys-setup"));
         // Moving through the buttons does not read the same screen again.
         thread_local!(static SAID: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) });
-        if SAID.replace(text.to_string()) != text.to_string() {
+        if SAID.replace(text.to_string()) != text {
             let most = NotificationProcessing_ImportantMostRecent;
             let _ = UiaRaiseNotificationEvent(&root, NotificationKind_Other, most, &text, &id);
         }

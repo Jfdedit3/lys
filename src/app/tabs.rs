@@ -302,10 +302,11 @@ impl App {
                 if let Some(p) = &o.page {
                     let _ = p.suspend(o.id);
                 }
-            } else if e >= trim && o.state == TabState::Awake {
-                if let Some(p) = &o.page {
-                    p.low_memory(true);
-                }
+            } else if e >= trim
+                && o.state == TabState::Awake
+                && let Some(p) = &o.page
+            {
+                p.low_memory(true);
             }
         }
         self.close_services();

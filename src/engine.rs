@@ -785,7 +785,10 @@ impl Page {
                     if let Some(g) = g {
                         let m = read_string(|p| g.TryGetWebMessageAsString(p));
                         if is_internal {
-                            return Ok(post(Event::PageMessage(id, m)));
+                            return {
+                                post(Event::PageMessage(id, m));
+                                Ok(())
+                            };
                         }
                         if m.starts_with("nav-names") {
                             if let (Some(w), Some(css)) = (w, hide_names(&read_string(|p| g.Source(p)), &m)) {
@@ -985,7 +988,10 @@ impl Page {
                         let page = w.as_ref().map_or(String::new(), |w| read_string(|p| w.Source(p)));
                         if usual.ends_with(".crx") && extensions::is_store(&page) {
                             g.SetCancel(true)?;
-                            return Ok(post(Event::ExtensionWanted(id)));
+                            return {
+                                post(Event::ExtensionWanted(id));
+                                Ok(())
+                            };
                         }
                         let saving = SAVING.take().is_some_and(|at| at.elapsed() < Duration::from_secs(120));
                         let profile = w.and_then(|w| w.cast::<ICoreWebView2_13>().ok()?.Profile().ok());
@@ -1014,10 +1020,10 @@ impl Page {
                 // The engine still opens its popup for downloads that start in a new tab.
                 w.add_IsDefaultDownloadDialogOpenChanged(
                     &IsDefaultDownloadDialogOpenChangedEventHandler::create(Box::new(move |w, _| {
-                        if let Some(w) = w.and_then(|w| w.cast::<ICoreWebView2_9>().ok()) {
-                            if read_bool(|p| w.IsDefaultDownloadDialogOpen(p)) {
-                                w.CloseDefaultDownloadDialog()?;
-                            }
+                        if let Some(w) = w.and_then(|w| w.cast::<ICoreWebView2_9>().ok())
+                            && read_bool(|p| w.IsDefaultDownloadDialogOpen(p))
+                        {
+                            w.CloseDefaultDownloadDialog()?;
                         }
                         Ok(())
                     })),
@@ -1076,11 +1082,11 @@ impl Page {
                     let (mut t, mut k) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0);
                     g.KeyEventKind(&mut t)?;
                     g.VirtualKey(&mut k)?;
-                    if t == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || t == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
-                        if let Some(a) = crate::shortcuts::pressed(k) {
-                            g.SetHandled(true)?;
-                            post_for(id, Event::Action(a));
-                        }
+                    if (t == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || t == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN)
+                        && let Some(a) = crate::shortcuts::pressed(k)
+                    {
+                        g.SetHandled(true)?;
+                        post_for(id, Event::Action(a));
                     }
                     Ok(())
                 })),
@@ -1485,11 +1491,11 @@ impl Page {
                         e.Remove(&BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(()))))?;
                         continue;
                     }
-                    if let Some(x) = wanted.iter().find(|x| x.id == id) {
-                        if x.enabled != read_bool(|p| e.IsEnabled(p)) {
-                            let done = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
-                            e.Enable(x.enabled, &done)?;
-                        }
+                    if let Some(x) = wanted.iter().find(|x| x.id == id)
+                        && x.enabled != read_bool(|p| e.IsEnabled(p))
+                    {
+                        let done = BrowserExtensionEnableCompletedHandler::create(Box::new(|_| Ok(())));
+                        e.Enable(x.enabled, &done)?;
                     }
                     found.insert(id);
                 }

@@ -135,7 +135,7 @@ type Changed = BTreeMap<String, Option<Value>>;
 fn of_kind<'a>(c: &'a Changed, kind: &'a str) -> impl Iterator<Item = (&'a str, Option<&'a Value>)> {
     c.iter().filter_map(move |(k, v)| Some((k.strip_prefix(kind)?, v.as_ref())))
 }
-fn order_of<'a>(c: &'a Changed, what: &str) -> Option<HashMap<String, usize>> {
+fn order_of(c: &Changed, what: &str) -> Option<HashMap<String, usize>> {
     c.get(&format!("order/{what}"))?.as_ref().map(ranks)
 }
 fn ranks(v: &Value) -> HashMap<String, usize> {

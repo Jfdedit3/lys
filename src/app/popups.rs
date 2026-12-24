@@ -1107,7 +1107,13 @@ impl App {
         }
         // A question can open right under a click or a key meant for the page.
         let new = self.popover.opened.is_some_and(|at| at.elapsed() < Duration::from_millis(500));
-        let asks = [PopoverKind::Ask, PopoverKind::SaveLogin, PopoverKind::Install, PopoverKind::Question];
+        let asks = [
+            PopoverKind::Ask,
+            PopoverKind::Logins,
+            PopoverKind::SaveLogin,
+            PopoverKind::Install,
+            PopoverKind::Question,
+        ];
         if new && asks.iter().any(|k| self.popover.is_open(*k)) {
             return;
         }
