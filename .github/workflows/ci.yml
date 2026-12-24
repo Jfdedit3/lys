@@ -155,7 +155,15 @@ jobs:
           (cd out && sha256sum --check SHA256SUMS.txt)
           hash=$(sha256sum out/Lys-setup.exe | cut -d' ' -f1)
           printf 'Lys %s %s' "$VERSION" "$hash" > signed
-          openssl dgst -sha256 -sign <(printf '%s\n' "$UPDATE_KEY") -out signature signed
+          # A key often loses its line ends, or its first and last lines, when it is pasted.
+          tr -d '\r\n' <<< "$UPDATE_KEY" | sed -E 's/\\n//g; s/-*(BEGIN|END) PRIVATE KEY-*//g' | tr -cd 'A-Za-z0-9+/=' |
+            base64 -d > key.der 2> /dev/null || true
+          if ! openssl pkey -inform der -in key.der -noout 2> /dev/null; then
+            echo "::error::UPDATE_KEY is not a whole private key: it has ${#UPDATE_KEY} characters, and about 3270 are expected."
+            exit 1
+          fi
+          openssl dgst -sha256 -sign key.der -keyform der -out signature signed
+          rm key.der
           # Lys would refuse the signature of any other key.
           openssl pkey -pubin -inform der -in assets/update-key.der -out public.pem
           openssl dgst -sha256 -verify public.pem -signature signature signed
