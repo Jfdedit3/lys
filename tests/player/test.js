@@ -36,6 +36,10 @@ const pages = {
   anime: video('style="object-fit:contain"'),
   animeFrame: frame('one'),
   // Another site that does not let its video be read.
+  protectedVideo: video(),
+  controls: video(),
+  fastCard: video(),
+  slowCard: video(),
   forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
   hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
@@ -69,7 +73,7 @@ const aside = () => {
   GPUCanvasContext.prototype.configure = function (x) { device = x.device; target = null; return configure.call(this, x); };
   GPUCanvasContext.prototype.getCurrentTexture = function () {
     const { width, height } = this.canvas;
-    if (target?.width !== width) target = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 | 1 });
+    if (target?.width !== width || target.height !== height) target = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 | 1 });
     return target;
   };
   // Mean difference with the video, from 0 to 255, and whether it is the very same.
@@ -255,8 +259,19 @@ const tests = {
       await is('mode ' + mode, drawn);
       await same(mode);
     }
+    // The same textures go on, as making them anew holds up the screen.
+    await p.evaluate(() => {
+      const { createTexture, createComputePipelineAsync } = GPUDevice.prototype;
+      self.made = 0;
+      GPUDevice.prototype.createTexture = function (x) { if (x.format === 'rgba16float') made++; return createTexture.call(this, x); };
+      GPUDevice.prototype.createComputePipelineAsync = function (x) { made++; return createComputePipelineAsync.call(this, x); };
+    });
     await p.press();
     await is('it stays when the window is filled', drawn);
+    await is('without a new start', () => made === 0);
+    await p.setViewportSize({ width: 400, height: 300 });
+    await is('it is not larger than it shows', () => document.querySelector('lys-player').shadowRoot.querySelector('canvas:not(.off)')?.width === 400);
+    await p.setViewportSize({ width: 1100, height: 700 });
     await p.choose('off', 'Off');
     await is('and goes away', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
   },
@@ -275,11 +290,107 @@ const tests = {
     const apart = drawn && await p.frames()[1].evaluate(async () => { v.pause(); await new Promise(r => setTimeout(r, 700)); return compare(); });
     await is(`the picture of the video (${apart})`, String(apart > .05 && apart < 4));
   },
+  async controls(p, is, gpu) {
+    await p.press();
+    const volume = await p.locator('lys-player .volume').boundingBox(), y = volume.y + volume.height / 2;
+    await p.mouse.click(volume.x + volume.width * .7, y);
+    await is('the volume changes', () => !v.muted && v.volume > .5 && v.volume < .9);
+    await p.mouse.click(volume.x + 1, y);
+    await is('down to nothing', () => v.muted && !v.volume);
+    await p.locator('lys-player button[aria-label="Mute"]').click();
+    await is('the button brings the sound back, as loud as before', () => !v.muted && v.volume > .5);
+    await p.evaluate(() => v.pause());
+    const seek = await p.locator('lys-player .seek').boundingBox(), at = seek.y + seek.height / 2;
+    const part = await p.evaluate(() => v.currentTime / v.duration), x = seek.x + 7 + (seek.width - 14) * part;
+    await p.mouse.move(x, at);
+    await p.mouse.down();
+    await p.mouse.move(x + 200, at, { steps: 4 });
+    await p.mouse.move(x, at, { steps: 4 });
+    await p.mouse.up();
+    await p.evaluate(() => { v.currentTime = v.duration * .8; });
+    await is('the bar goes on after it was moved and brought back', () => +document.querySelector('lys-player').shadowRoot.querySelector('.seek').value > 700);
+    if (!gpu) return;
+    // The question of the opening, and the choice of the user before its answer.
+    await p.keyboard.press('a');
+    await p.locator('lys-player .menu button', { hasText: 'Fast' }).click();
+    await p.anime('off');
+    await p.anime('fast');
+    await is('a mode chosen before the first answer of Lys is kept', () => document.querySelector('lys-player').shadowRoot.querySelector('.anime').getAttribute('aria-pressed') === 'true');
+  },
+  // Its answers take longer than a picture lasts, which says nothing of how many pictures it can draw.
+  async fastCard(p, is, gpu) {
+    if (!gpu) return;
+    await p.evaluate(aside);
+    await p.evaluate(() => {
+      // As many pictures as a film: the file has 5 for each second.
+      v.playbackRate = 4;
+      v.onended = () => v.play();
+      GPUQueue.prototype.submit = () => {};
+      GPUQueue.prototype.onSubmittedWorkDone = () => { self.drawn = (self.drawn || 0) + 1; return new Promise(r => setTimeout(r, 90)); };
+    });
+    await p.press();
+    await p.choose('fast', 'Fast');
+    await p.waitForFunction(() => self.drawn > 2, null, { timeout: 15000 });
+    await p.evaluate(() => { drawn = 0; self.before = v.getVideoPlaybackQuality().totalVideoFrames; });
+    await p.waitForTimeout(9000);
+    const part = await p.evaluate(() => drawn / (v.getVideoPlaybackQuality().totalVideoFrames - before));
+    await is('a card with late answers is not called slow', () => document.querySelector('lys-player').shadowRoot.querySelector('canvas:not(.off)'));
+    await is(`and draws most pictures (${part.toFixed(2)})`, String(part > .6));
+  },
+  async slowCard(p, is, gpu) {
+    if (!gpu) return;
+    await p.evaluate(aside);
+    await p.evaluate(() => {
+      // As many pictures as a film: the file has 5 for each second.
+      v.playbackRate = 4;
+      v.onended = () => v.play();
+      let last = Promise.resolve();
+      GPUQueue.prototype.submit = () => {};
+      GPUQueue.prototype.onSubmittedWorkDone = () => last = last.then(() => new Promise(r => setTimeout(r, 400)));
+    });
+    await p.press();
+    await p.choose('fast', 'Fast');
+    const told = await p.waitForFunction(() => document.querySelector('lys-player').shadowRoot.querySelector('.said').textContent.startsWith('Your graphics card is too slow'), null, { timeout: 20000 }).then(() => true, () => false);
+    await is('a card that cannot follow is told of', String(told));
+    await is('and left alone', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+    await is('and the video goes on', () => !v.paused);
+  },
+  async protectedVideo(p, is, gpu) {
+    if (!gpu) return;
+    const protect = () => navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] }])
+      .then(x => x.createMediaKeys()).then(k => v.setMediaKeys(k));
+    const says = () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && x.querySelector('.menu').hidden && x.querySelector('.said').textContent.startsWith('Protected by the site');
+    };
+    const silent = () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && !x.querySelector('.said').textContent;
+    };
+    await p.press();
+    // The choice made before on the site.
+    await p.evaluate(protect);
+    await p.anime('fast');
+    await p.waitForTimeout(600);
+    await is('no picture is put over a protected video, without a word', silent);
+    await p.keyboard.press('Escape');
+    await p.press();
+    await p.keyboard.press('a');
+    await is('and the button says why', says);
+    await is('it still plays', () => !v.paused);
+  },
   async forbiddenVideo(p, is, gpu) {
     if (!gpu) return;
     await p.press();
+    // The choice made before on the site.
     await p.anime('fast');
-    await is('a video that may not be read says so', () => {
+    await p.waitForTimeout(600);
+    await is('a video that may not be read is left alone, without a word', () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && !x.querySelector('.said').textContent;
+    });
+    await p.choose('fast', 'Fast');
+    await is('and says so once Anime4K is chosen', () => {
       const x = document.querySelector('lys-player').shadowRoot;
       return !x.querySelector('canvas') && x.querySelector('.said').textContent === 'This video cannot be improved';
     });

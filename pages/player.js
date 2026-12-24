@@ -346,17 +346,17 @@
 
   // Anime4K, which makes drawn videos sharper with the graphics card. The programs come from Lys when they are first asked
   // for, as steps to replay (assets/anime4k). Each picture of the video goes through them to a canvas over it.
-  const ANIME='lys-player-anime',MODES=['fast','a','b','c'],graphs=new Map,waiting=new Set;
+  const ANIME='lys-player-anime',MODES=['fast','a','b','c'],graphs=new Map,waiting=[];
   let animeMode,applyAnime=()=>{};
   // An empty mode asks for the one that the user chose here before. Any other is a new choice.
-  const askAnime=(mode,from=null)=>{waiting.add(from);if(self===top)self.chrome?.webview?.postMessage('nav-anime'+mode);else parent.postMessage(ANIME+mode,'*')};
+  const askAnime=(mode,from=null)=>{waiting.push(from);if(self===top)self.chrome?.webview?.postMessage('nav-anime'+mode);else parent.postMessage(ANIME+mode,'*')};
   const gotAnime=x=>{
     if(!x||typeof x.mode!=='string')return;
-    for(const w of [...waiting].filter(Boolean))w.postMessage({[ANIME]:x},'*');
-    const mine=waiting.has(null);
-    waiting.clear();
     if(x.graph)graphs.set(x.mode,x.graph);
-    if(mine){animeMode=x.mode;applyAnime()}
+    // The answers come in the order of the questions.
+    const from=waiting.shift();
+    if(from)from.postMessage({[ANIME]:x},'*');
+    else if(from===null){animeMode=x.mode;applyAnime()}
   };
   addEventListener(ANIME,e=>gotAnime(e.detail));
   addEventListener('message',e=>{
@@ -367,23 +367,29 @@
       if(!mode||mode==='off'||MODES.includes(mode))askAnime(mode,e.source);
     }
   });
-  let gpu=null;
+  let gpu=null,cardName='';
+  // The programs of a mode once they are ready for the card, and its textures for a moment after the player closes: it opens
+  // again right away to fill the screen, and making them anew would hold up all that shows.
+  const ready=new WeakMap;
+  let kept=null;
+  const drop=()=>{if(!kept)return;clearTimeout(kept.timer);for(const t of kept.textures)t.destroy();kept=null};
   const getGpu=()=>gpu||=(async()=>{
     const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
     if(!adapter)throw Error('no adapter');
     const limits=Object.fromEntries(['maxBufferSize','maxStorageBufferBindingSize','maxTextureDimension2D'].map(k=>[k,adapter.limits[k]]));
     const device=await adapter.requestDevice({requiredLimits:limits});
     device.lost.then(()=>gpu=null);
+    cardName=[adapter.info?.vendor,adapter.info?.architecture].filter(Boolean).join(' ');
     return device;
   })().catch(e=>{gpu=null;throw e});
   // Shows a texture on the canvas.
   const SHOW=`@group(0) @binding(0) var s:sampler;@group(0) @binding(1) var t:texture_2d<f32>;struct O{@builtin(position) p:vec4f,@location(0) u:vec2f}
     @vertex fn v(@builtin(vertex_index) i:u32)->O{let u=vec2f(f32((i<<1)&2),f32(i&2));return O(vec4f(u.x*2-1,1-u.y*2,0,1),u);}
     @fragment fn f(o:O)->@location(0) vec4f{return textureSampleBaseClampToEdge(t,s,o.u);}`;
-  // `fail` gets `slow`, or nothing when this video cannot be read: a site may forbid it, and so do protected films.
+  // `fail` gets `slow`, `protected`, or nothing when this video cannot be read: a site may forbid it.
   const animate=(v,graph,canvas,fail)=>{
     const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
-    let over=false,frame=0,busy=false,missed=false,width=0,height=0,textures=[],draw=null,errors=0,seen=0,late=0,last=performance.now();
+    let over=false,frame=0,busy=0,missed=false,width=0,height=0,textures=[],draw=null,card=null,errors=0,last=performance.now(),seen=0,late=0,since=0,poor=0;
     const stop=new AbortController,on=(name,f)=>v.addEventListener(name,f,{signal:stop.signal});
     const veil=()=>canvas.classList.add('off');
     veil();
@@ -391,25 +397,31 @@
       if(over)return;
       over=true;stop.abort();veil();
       v.cancelVideoFrameCallback(frame);
-      for(const t of textures)t.destroy();
+      drop();
+      if(textures.length)kept={textures,graph,width,height,device:card,timer:setTimeout(drop,3000)};
       textures=[];
       try{canvas.getContext('webgpu')?.unconfigure()}catch{}
     };
     const quit=why=>{if(!over){end();fail(why)}};
     (async()=>{
-      const device=await getGpu();
+      const device=card=await getGpu();
       if(over)return;
       device.lost.then(()=>quit());
       device.addEventListener('uncapturederror',()=>quit(),{signal:stop.signal});
-      const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
-      const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
-      const pipelines=await Promise.all(graph.passes.map(p=>{
-        const x=graph.programs[p.program];
-        return x.compute?device.createComputePipelineAsync({layout:layoutOf(p),compute:{module:module(x.compute[0]),entryPoint:x.compute[1]}})
-          :device.createRenderPipelineAsync({layout:layoutOf(p),vertex:{module:module(x.vertex[0]),entryPoint:x.vertex[1]},fragment:{module:module(x.fragment[0]),entryPoint:x.fragment[1],targets:[{format:x.format}]}});
-      }));
-      const format=navigator.gpu.getPreferredCanvasFormat(),show=module(SHOW),sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
-      const shower=await device.createRenderPipelineAsync({layout:'auto',vertex:{module:show,entryPoint:'v'},fragment:{module:show,entryPoint:'f',targets:[{format}]}});
+      const prepare=async()=>{
+        const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
+        const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
+        const pipelines=await Promise.all(graph.passes.map(p=>{
+          const x=graph.programs[p.program];
+          return x.compute?device.createComputePipelineAsync({layout:layoutOf(p),compute:{module:module(x.compute[0]),entryPoint:x.compute[1]}})
+            :device.createRenderPipelineAsync({layout:layoutOf(p),vertex:{module:module(x.vertex[0]),entryPoint:x.vertex[1]},fragment:{module:module(x.fragment[0]),entryPoint:x.fragment[1],targets:[{format:x.format}]}});
+        }));
+        const format=navigator.gpu.getPreferredCanvasFormat(),show=module(SHOW),sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
+        const shower=await device.createRenderPipelineAsync({layout:'auto',vertex:{module:show,entryPoint:'v'},fragment:{module:show,entryPoint:'f',targets:[{format}]}});
+        return {device,layouts,pipelines,format,sampler,shower};
+      };
+      if(ready.get(graph)?.device!==device){const x=prepare();x.device=device;x.catch(()=>ready.delete(graph));ready.set(graph,x)}
+      const {layouts,pipelines,format,sampler,shower}=await ready.get(graph);
       if(over)return;
       const context=canvas.getContext('webgpu');
       context.configure({device,format,alphaMode:'opaque'});
@@ -419,18 +431,25 @@
         for(const t of textures)t.destroy();
         [width,height]=[v.videoWidth,v.videoHeight];
         // The picture of the video is copied to the first one.
-        textures=graph.textures.map(([scale,format,usage],i)=>device.createTexture({size:[width*scale,height*scale],format,usage:i?usage:usage|GPUTextureUsage.COPY_DST}));
+        if(kept?.graph===graph&&kept.device===device&&kept.width===width&&kept.height===height){textures=kept.textures;clearTimeout(kept.timer);kept=null}
+        else textures=graph.textures.map(([scale,format,usage],i)=>device.createTexture({size:[width*scale,height*scale],format,usage:i?usage:usage|GPUTextureUsage.COPY_DST}));
         const views=textures.map(t=>t.createView());
         const groups=graph.passes.map(p=>device.createBindGroup({layout:layouts[p.layout],entries:p.group.map(([binding,i])=>({binding,resource:i<0?sampler:views[i]}))}));
         const showing=device.createBindGroup({layout:shower.getBindGroupLayout(0),entries:[{binding:0,resource:sampler},{binding:1,resource:views[graph.output]}]});
-        canvas.width=textures[graph.output].width;canvas.height=textures[graph.output].height;
         draw=()=>{
           // Through a canvas: straight from the video, the colors of some change, and some cards refuse it.
           if(between.canvas.width!==width||between.canvas.height!==height){between.canvas.width=width;between.canvas.height=height}
           between.drawImage(v,0,0,width,height);
           device.queue.copyExternalImageToTexture({source:between.canvas},{texture:textures[0]},[width,height]);
-          const encoder=device.createCommandEncoder();
+          // Not larger than it shows: a picture of 4K weighs on the whole screen.
+          const full=textures[graph.output],fits=/cover|fill|none/.test(canvas.style.objectFit)?Math.max:Math.min;
+          const part=Math.min(1,canvas.clientWidth?fits(canvas.clientWidth/full.width,canvas.clientHeight/full.height)*devicePixelRatio:1);
+          const w=Math.ceil(full.width*part),h=Math.ceil(full.height*part);
+          if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+          let encoder=device.createCommandEncoder();
           graph.passes.forEach((p,i)=>{
+            // In small parts, between which the card can draw the rest of the screen, as the mouse.
+            if(i&&i%4===0){device.queue.submit([encoder.finish()]);encoder=device.createCommandEncoder()}
             const pass=p.target===undefined?encoder.beginComputePass():encoder.beginRenderPass(color(views[p.target]));
             pass.setPipeline(pipelines[i]);pass.setBindGroup(0,groups[i]);
             if(p.target===undefined)pass.dispatchWorkgroups(Math.ceil(width*p.scale/8),Math.ceil(height*p.scale/8));else pass.draw(6);
@@ -446,17 +465,20 @@
         if(over)return;
         arm();
         last=performance.now();
+        // Its pictures would all be black, without an error. The keys can come after the start.
+        if(v.mediaKeys)return quit('protected');
         if(!v.videoWidth||v.readyState<2)return;
         // More than this has no use for it, and would ask too much of the card.
         if(v.videoWidth>1920||v.videoHeight>1200)return quit();
-        // The card is still at work on an earlier picture. When that keeps happening, the video would only jump.
-        seen++;
-        if(busy){
-          missed=true;
-          if(++late>30&&late>seen*.4)quit('slow');
-          return;
+        // The card is slow when it leaves out most of the pictures, for a while. How late each one comes says nothing: a fast
+        // card answers late too, when it saves power or first gets the programs.
+        if(last-since>3000){
+          poor=seen>9&&late>seen*.6?poor+1:0;
+          if(poor>2)return quit('slow');
+          seen=late=0;since=last;
         }
-        if(seen>200)seen=late=0;
+        seen++;
+        if(busy>1){missed=true;late++;return}
         try{
           if(v.videoWidth!==width||v.videoHeight!==height)build();
           draw();errors=0;
@@ -464,9 +486,9 @@
           if(e.name==='SecurityError'||++errors>5)quit();
           return;
         }
-        busy=true;missed=false;
+        busy++;missed=false;
         device.queue.onSubmittedWorkDone().then(()=>{
-          busy=false;
+          busy--;
           if(over||v.seeking)return;
           canvas.classList.remove('off');
           // Once paused, no other picture comes to replace a late one.
@@ -517,7 +539,10 @@
     const {host,root:inside}=box(),stop=new AbortController,on=(target,name,f,more)=>target.addEventListener(name,f,{signal:stop.signal,...more});
     const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'}),title=el('span',{class:'title'}),words=el('span'),subtitles=el('div',{class:'subtitles',hidden:''},words);
     let quiet=0,idle=0,dragging=false;
-    const say=text=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),700)};
+    const say=(text,ms=700)=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),ms)};
+    // The sound can also have been taken down to nothing, here or by the site.
+    let loud=v.volume||.5;
+    const mute=()=>{if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=loud}else v.muted=true};
     const isLive=()=>!Number.isFinite(v.duration);
     const toggle=()=>{if(v.paused)play.call(v).catch(()=>{});else v.pause()};
     const jump=s=>{if(isLive())return;v.currentTime=Math.min(Math.max(v.currentTime+s,0),v.duration);say((s>0?'+':'−')+Math.abs(s)+' s')};
@@ -563,7 +588,7 @@
       try{e.showPopover()}catch{lowerSkip()}
     };
 
-    const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,()=>{v.muted=!v.muted});
+    const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,mute);
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
     const speed=el('button',{title:T.speed,'aria-label':T.speed,onclick:e=>e.isTrusted&&setSpeed(0)});
     const quality=el('button',{title:T.player_quality,'aria-label':T.player_quality,'aria-haspopup':'menu',onclick:e=>e.isTrusted&&choose()});
@@ -589,11 +614,12 @@
       showMenu(quality,[...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id))]);
     };
     const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
-    let canvas=null,stopAnime=()=>{};
+    let canvas=null,stopAnime=()=>{},pressed=false;
     const chooseAnime=()=>{
-      if(!navigator.gpu)return say(T.player_anime_none);
+      if(!navigator.gpu)return say(T.player_anime_none,3000);
+      if(v.mediaKeys)return say(T.player_anime_protected,3000);
       if(closes(anime))return;
-      showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{say(name);askAnime(x)}]));
+      showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{pressed=true;say(name);askAnime(x)}]));
     };
     applyAnime=()=>{
       stopAnime();stopAnime=()=>{};
@@ -606,7 +632,9 @@
       anime.setAttribute('aria-pressed',true);
       stopAnime=animate(v,graph,canvas,why=>{
         // Not asked again on this page. The choice stays for the next one.
-        animeMode='off';applyAnime();say(T[why==='slow'?'player_anime_slow':'player_anime_none']);
+        animeMode='off';applyAnime();
+        // Only to who has just chosen it, not for the choice of another day.
+        if(pressed)say(T['player_anime_'+(why||'none')]+(why==='slow'&&cardName?` (${cardName})`:''),why==='slow'?6000:3000);
       });
     };
     slower.replaceChildren('−');faster.replaceChildren('+');
@@ -615,6 +643,10 @@
     const volume=el('input',{type:'range',class:'volume',min:0,max:100,step:1,'aria-label':T.player_volume});
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
+    // Brought back to where it was, the bar tells of no change.
+    for(const name of ['pointerup','pointercancel','blur'])on(seek,name,()=>dragging=false);
+    // One that is moved goes through every level on its way down.
+    on(volume,'pointerdown',()=>{loud=v.volume||loud});
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
     const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
@@ -762,7 +794,7 @@
       // In the page, the keys are for the site until the player is clicked.
       if(inline&&!inside.activeElement)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
-      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:()=>{v.muted=!v.muted},f:fill,
+      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:mute,f:fill,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
         '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime};
       if(!button)uses[' ']=toggle;
