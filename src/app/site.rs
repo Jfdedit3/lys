@@ -78,9 +78,27 @@ pub enum PlayerAnswer {
     Once,
     Never,
 }
+/// Steps of a mode of Anime4K, written by `assets/anime4k/make.js`.
+fn anime_programs(mode: &str) -> Option<&'static str> {
+    Some(match mode {
+        "fast" => include_str!("../../assets/anime4k/fast.json"),
+        "a" => include_str!("../../assets/anime4k/a.json"),
+        "b" => include_str!("../../assets/anime4k/b.json"),
+        "c" => include_str!("../../assets/anime4k/c.json"),
+        _ => return None,
+    })
+}
 fn replace_player(o: &Tab, on: bool) {
     if let Some(p) = o.page() {
         p.run_script(&format!("dispatchEvent(new CustomEvent('lys-player-replace',{{detail:{on}}}))"));
+    }
+}
+
+pub(super) fn note(s: String) {
+    use std::io::Write;
+    let f = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("lysnote.txt"));
+    if let Ok(mut f) = f {
+        let _ = writeln!(f, "{s}");
     }
 }
 
@@ -120,6 +138,7 @@ impl App {
             self.close_popover();
         }
         let in_front = window::is_foreground(self.hwnd) || window::is_foreground(self.popover_hwnd);
+        note(format!("show waiting {waiting} bar {} front {in_front}", self.bar.open));
         if waiting && !self.bar.open && in_front {
             // The question about the player shows once, and does not come back when it is closed.
             if let Some(o) = self.active_tab_mut().filter(|o| o.requests.is_empty()) {
@@ -181,6 +200,7 @@ impl App {
         })
     }
     pub(super) fn player_wished(&mut self, id: u64) {
+        note(format!("wished {id} active {} choice {:?}", self.active, self.index_of(id).map(|i| self.player_choice(&self.tabs[i]))));
         let Some(o) = self.index_of(id).map(|i| &self.tabs[i]).filter(|o| o.is_site()) else { return };
         match self.player_choice(o) {
             Some(true) => replace_player(o, true),
@@ -194,6 +214,28 @@ impl App {
                     self.show_requests();
                 }
             }
+        }
+    }
+    /// Sends the programs of Anime4K to the player of a page, and keeps the choice of the user for its site.
+    pub(super) fn anime_asked(&mut self, id: u64, mode: &str) {
+        let Some(h) = self.index_of(id).map(|i| &self.tabs[i]).filter(|o| o.is_site()).map(|o| host(&o.url)) else {
+            return;
+        };
+        let h = h.to_string();
+        let saved = &mut self.data.settings.player_anime;
+        let mode = if mode.is_empty() { saved.get(&h).cloned().unwrap_or_default() } else { mode.into() };
+        let graph = anime_programs(&mode);
+        if !self.private && saved.get(&h) != graph.map(|_| &mode) {
+            match graph {
+                Some(_) => saved.insert(h, mode.clone()),
+                None => saved.remove(&h),
+            };
+            (self.data.dirty, self.data.changed.settings) = (true, true);
+        }
+        let mode = if graph.is_some() { mode.as_str() } else { "off" };
+        let detail = format!("{{mode:'{mode}',graph:{}}}", graph.unwrap_or("null"));
+        if let Some(p) = self.index_of(id).and_then(|i| self.tabs[i].page()) {
+            p.run_script(&format!("dispatchEvent(new CustomEvent('lys-player-anime',{{detail:{detail}}}))"));
         }
     }
     pub(super) fn answer_player(&mut self, answer: PlayerAnswer) {

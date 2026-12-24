@@ -132,6 +132,8 @@ pub struct Settings {
     pub player_replace: String,
     /// What the user chose for some sites, by host.
     pub player_sites: BTreeMap<String, bool>,
+    /// Mode of Anime4K that the player uses on some sites, by host.
+    pub player_anime: BTreeMap<String, String>,
     /// Nothing plays in a page that the user has not touched.
     pub block_autoplay: bool,
     /// Tools over the pages of `localhost`.
@@ -223,6 +225,7 @@ impl Default for Settings {
             player_button: true,
             player_replace: "ask".into(),
             player_sites: BTreeMap::new(),
+            player_anime: BTreeMap::new(),
             block_autoplay: false,
             local_toolbar: true,
             backups: true,

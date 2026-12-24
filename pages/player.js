@@ -61,7 +61,10 @@
     .subtitles span{padding:2px 10px;background:#000b;box-decoration-break:clone;-webkit-box-decoration-break:clone}.player:not(.idle) .subtitles{bottom:92px}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
+    canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none}canvas.off{visibility:hidden}
+    .row [aria-pressed=true]{background:#ffffff33}
     .inline{position:absolute}.inline .top,.inline .bottom{padding:8px 12px}.inline .menu{bottom:52px;right:12px;max-height:calc(100% - 60px)}
+    @container(max-width:700px){.anime{display:none}}
     @container(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
     @container(max-width:560px){.time{display:none}}@container(max-width:400px){.jump{display:none}}`);
   const ICONS={
@@ -298,15 +301,17 @@
   };
   const isDrawn=e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true});
   const textOf=e=>(e.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n');
-  const subtitlesOf=v=>{
+  // `all`: also those that the engine shows itself.
+  const subtitlesOf=(v,all)=>{
     const site=around(v,CAPTIONS,e=>isDrawn(e)&&textOf(e)).map(textOf);
     if(site.length)return site.join('\n').slice(0,600);
     // A player of its own: it reads a hidden track, and writes the same words over the video.
     const plain=x=>x.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
     for(const t of v.textTracks){
-      if(t.mode!=='hidden'||!/^(subtitles|captions)$/.test(t.kind)||!t.activeCues?.length)continue;
+      if(t.mode==='disabled'||t.mode==='showing'&&!all||!/^(subtitles|captions)$/.test(t.kind)||!t.activeCues?.length)continue;
       const text=[...t.activeCues].map(c=>(c.text||'').replace(/<[^>]*>/g,'').trim()).join('\n');
       if(!text)continue;
+      if(t.mode==='showing')return text.slice(0,600);
       for(let e=v.parentElement,i=0;e&&i<5&&e!==document.body;e=e.parentElement,i++)if(plain(e.textContent||'').includes(plain(text)))return text.slice(0,600);
     }
     return '';
@@ -337,6 +342,144 @@
       const x=e.getBoundingClientRect();
       return x.width*x.height>r.width*r.height/2;
     });
+  };
+
+  // Anime4K, which makes drawn videos sharper with the graphics card. The programs come from Lys when they are first asked
+  // for, as steps to replay (assets/anime4k). Each picture of the video goes through them to a canvas over it.
+  const ANIME='lys-player-anime',MODES=['fast','a','b','c'],graphs=new Map,waiting=new Set;
+  let animeMode,applyAnime=()=>{};
+  // An empty mode asks for the one that the user chose here before. Any other is a new choice.
+  const askAnime=(mode,from=null)=>{waiting.add(from);if(self===top)self.chrome?.webview?.postMessage('nav-anime'+mode);else parent.postMessage(ANIME+mode,'*')};
+  const gotAnime=x=>{
+    if(!x||typeof x.mode!=='string')return;
+    for(const w of [...waiting].filter(Boolean))w.postMessage({[ANIME]:x},'*');
+    const mine=waiting.has(null);
+    waiting.clear();
+    if(x.graph)graphs.set(x.mode,x.graph);
+    if(mine){animeMode=x.mode;applyAnime()}
+  };
+  addEventListener(ANIME,e=>gotAnime(e.detail));
+  addEventListener('message',e=>{
+    if(self!==top&&e.source===parent&&e.data?.[ANIME]){e.stopImmediatePropagation();gotAnime(e.data[ANIME])}
+    else if(typeof e.data==='string'&&e.data.startsWith(ANIME)&&e.source&&e.source!==self){
+      e.stopImmediatePropagation();
+      const mode=e.data.slice(ANIME.length);
+      if(!mode||mode==='off'||MODES.includes(mode))askAnime(mode,e.source);
+    }
+  });
+  let gpu=null;
+  const getGpu=()=>gpu||=(async()=>{
+    const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+    if(!adapter)throw Error('no adapter');
+    const limits=Object.fromEntries(['maxBufferSize','maxStorageBufferBindingSize','maxTextureDimension2D'].map(k=>[k,adapter.limits[k]]));
+    const device=await adapter.requestDevice({requiredLimits:limits});
+    device.lost.then(()=>gpu=null);
+    return device;
+  })().catch(e=>{gpu=null;throw e});
+  // Shows a texture on the canvas.
+  const SHOW=`@group(0) @binding(0) var s:sampler;@group(0) @binding(1) var t:texture_2d<f32>;struct O{@builtin(position) p:vec4f,@location(0) u:vec2f}
+    @vertex fn v(@builtin(vertex_index) i:u32)->O{let u=vec2f(f32((i<<1)&2),f32(i&2));return O(vec4f(u.x*2-1,1-u.y*2,0,1),u);}
+    @fragment fn f(o:O)->@location(0) vec4f{return textureSampleBaseClampToEdge(t,s,o.u);}`;
+  // `fail` gets `slow`, or nothing when this video cannot be read: a site may forbid it, and so do protected films.
+  const animate=(v,graph,canvas,fail)=>{
+    const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
+    let over=false,frame=0,busy=false,missed=false,width=0,height=0,textures=[],draw=null,errors=0,seen=0,late=0,last=performance.now();
+    const stop=new AbortController,on=(name,f)=>v.addEventListener(name,f,{signal:stop.signal});
+    const veil=()=>canvas.classList.add('off');
+    veil();
+    const end=()=>{
+      if(over)return;
+      over=true;stop.abort();veil();
+      v.cancelVideoFrameCallback(frame);
+      for(const t of textures)t.destroy();
+      textures=[];
+      try{canvas.getContext('webgpu')?.unconfigure()}catch{}
+    };
+    const quit=why=>{if(!over){end();fail(why)}};
+    (async()=>{
+      const device=await getGpu();
+      if(over)return;
+      device.lost.then(()=>quit());
+      device.addEventListener('uncapturederror',()=>quit(),{signal:stop.signal});
+      const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
+      const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
+      const pipelines=await Promise.all(graph.passes.map(p=>{
+        const x=graph.programs[p.program];
+        return x.compute?device.createComputePipelineAsync({layout:layoutOf(p),compute:{module:module(x.compute[0]),entryPoint:x.compute[1]}})
+          :device.createRenderPipelineAsync({layout:layoutOf(p),vertex:{module:module(x.vertex[0]),entryPoint:x.vertex[1]},fragment:{module:module(x.fragment[0]),entryPoint:x.fragment[1],targets:[{format:x.format}]}});
+      }));
+      const format=navigator.gpu.getPreferredCanvasFormat(),show=module(SHOW),sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
+      const shower=await device.createRenderPipelineAsync({layout:'auto',vertex:{module:show,entryPoint:'v'},fragment:{module:show,entryPoint:'f',targets:[{format}]}});
+      if(over)return;
+      const context=canvas.getContext('webgpu');
+      context.configure({device,format,alphaMode:'opaque'});
+      const color=view=>({colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]});
+      // The size changes with the quality of a stream.
+      const build=()=>{
+        for(const t of textures)t.destroy();
+        [width,height]=[v.videoWidth,v.videoHeight];
+        // The picture of the video is copied to the first one.
+        textures=graph.textures.map(([scale,format,usage],i)=>device.createTexture({size:[width*scale,height*scale],format,usage:i?usage:usage|GPUTextureUsage.COPY_DST}));
+        const views=textures.map(t=>t.createView());
+        const groups=graph.passes.map(p=>device.createBindGroup({layout:layouts[p.layout],entries:p.group.map(([binding,i])=>({binding,resource:i<0?sampler:views[i]}))}));
+        const showing=device.createBindGroup({layout:shower.getBindGroupLayout(0),entries:[{binding:0,resource:sampler},{binding:1,resource:views[graph.output]}]});
+        canvas.width=textures[graph.output].width;canvas.height=textures[graph.output].height;
+        draw=()=>{
+          // Through a canvas: straight from the video, the colors of some change, and some cards refuse it.
+          if(between.canvas.width!==width||between.canvas.height!==height){between.canvas.width=width;between.canvas.height=height}
+          between.drawImage(v,0,0,width,height);
+          device.queue.copyExternalImageToTexture({source:between.canvas},{texture:textures[0]},[width,height]);
+          const encoder=device.createCommandEncoder();
+          graph.passes.forEach((p,i)=>{
+            const pass=p.target===undefined?encoder.beginComputePass():encoder.beginRenderPass(color(views[p.target]));
+            pass.setPipeline(pipelines[i]);pass.setBindGroup(0,groups[i]);
+            if(p.target===undefined)pass.dispatchWorkgroups(Math.ceil(width*p.scale/8),Math.ceil(height*p.scale/8));else pass.draw(6);
+            pass.end();
+          });
+          const pass=encoder.beginRenderPass(color(context.getCurrentTexture().createView()));
+          pass.setPipeline(shower);pass.setBindGroup(0,showing);pass.draw(3);pass.end();
+          device.queue.submit([encoder.finish()]);
+        };
+      };
+      const arm=()=>{if(!over){v.cancelVideoFrameCallback(frame);frame=v.requestVideoFrameCallback(step)}};
+      const step=()=>{
+        if(over)return;
+        arm();
+        last=performance.now();
+        if(!v.videoWidth||v.readyState<2)return;
+        // More than this has no use for it, and would ask too much of the card.
+        if(v.videoWidth>1920||v.videoHeight>1200)return quit();
+        // The card is still at work on an earlier picture. When that keeps happening, the video would only jump.
+        seen++;
+        if(busy){
+          missed=true;
+          if(++late>30&&late>seen*.4)quit('slow');
+          return;
+        }
+        if(seen>200)seen=late=0;
+        try{
+          if(v.videoWidth!==width||v.videoHeight!==height)build();
+          draw();errors=0;
+        }catch(e){
+          if(e.name==='SecurityError'||++errors>5)quit();
+          return;
+        }
+        busy=true;missed=false;
+        device.queue.onSubmittedWorkDone().then(()=>{
+          busy=false;
+          if(over||v.seeking)return;
+          canvas.classList.remove('off');
+          // Once paused, no other picture comes to replace a late one.
+          if(missed&&v.paused)step();
+        },()=>quit());
+      };
+      on('seeking',veil);on('emptied',veil);
+      for(const name of ['seeked','playing','loadeddata'])on(name,arm);
+      // The engine sometimes forgets to tell of the next picture after a jump.
+      on('timeupdate',()=>{if(!v.paused&&!v.seeking&&performance.now()-last>600){veil();last=performance.now();arm()}});
+      step();
+    })().catch(()=>quit());
+    return end;
   };
 
   // Player
@@ -420,19 +563,47 @@
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
     const speed=el('button',{title:T.speed,'aria-label':T.speed,onclick:e=>e.isTrusted&&setSpeed(0)});
     const quality=el('button',{title:T.player_quality,'aria-label':T.player_quality,'aria-haspopup':'menu',onclick:e=>e.isTrusted&&choose()});
-    const menu=el('div',{class:'menu',role:'menu','aria-label':T.player_quality,hidden:''});
-    const choose=()=>{
-      if(!menu.hidden)return menu.hidden=true;
-      const q=qualityOf(v);
-      if(!q||q.list.length<2)return say(T.player_quality_only);
-      const line=(name,id)=>el('button',{role:'menuitemradio','aria-checked':q.now===id,onclick:e=>{
+    const menu=el('div',{class:'menu',role:'menu',hidden:''});
+    let opener=quality;
+    // Each line: its name, whether it is the one in use, and what it does.
+    const showMenu=(button,lines)=>{
+      opener=button;
+      menu.setAttribute('aria-label',button.title);
+      menu.replaceChildren(...lines.map(([name,on,use])=>el('button',{role:'menuitemradio','aria-checked':on,onclick:e=>{
         if(!e.isTrusted)return;
-        menu.hidden=true;quality.focus();
-        try{q.set(id);say(name)}catch{say(T.player_quality_only)}
-      }},name);
-      menu.replaceChildren(...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id)));
+        menu.hidden=true;button.focus();use(name);
+      }},name)));
       menu.hidden=false;
       (menu.querySelector('[aria-checked=true]')||menu.firstChild).focus();
+    };
+    const closes=button=>!menu.hidden&&((menu.hidden=true),opener===button);
+    const choose=()=>{
+      if(closes(quality))return;
+      const q=qualityOf(v);
+      if(!q||q.list.length<2)return say(T.player_quality_only);
+      const line=(name,id)=>[name,q.now===id,()=>{try{q.set(id);say(name)}catch{say(T.player_quality_only)}}];
+      showMenu(quality,[...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id))]);
+    };
+    const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
+    let canvas=null,stopAnime=()=>{};
+    const chooseAnime=()=>{
+      if(!navigator.gpu)return say(T.player_anime_none);
+      if(closes(anime))return;
+      showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{say(name);askAnime(x)}]));
+    };
+    applyAnime=()=>{
+      stopAnime();stopAnime=()=>{};
+      canvas?.remove();canvas=null;
+      anime.setAttribute('aria-pressed',false);
+      const graph=graphs.get(animeMode);
+      if(!graph)return;
+      canvas=el('canvas',{'aria-hidden':true});player.prepend(canvas);
+      if(inline)fit();
+      anime.setAttribute('aria-pressed',true);
+      stopAnime=animate(v,graph,canvas,why=>{
+        // Not asked again on this page. The choice stays for the next one.
+        animeMode='off';applyAnime();say(T[why==='slow'?'player_anime_slow':'player_anime_none']);
+      });
     };
     slower.replaceChildren('−');faster.replaceChildren('+');
     const nextKey=key('next',T.player_next_video,next);
@@ -441,7 +612,7 @@
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,quality,nextKey];
+    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
     if(canFull())keys.push(key('full',T.full_screen,fill));
     const player=el('div',{class:inline?'player inline idle':'player',role:inline?'region':'dialog','aria-label':T.video_player,tabindex:-1},
@@ -454,7 +625,8 @@
       // The site can go on to the next episode by itself.
       const name=navigator.mediaSession?.metadata?.title||document.title;
       if(title.textContent!==name)title.textContent=name;
-      const text=inline?'':subtitlesOf(v);
+      // A canvas would cover those that the engine or the site draws.
+      const text=inline&&!canvas?'':subtitlesOf(v,!!canvas);
       if(words.textContent!==text)words.textContent=text;
       subtitles.hidden=!text;
       if(!inline)showSkip();
@@ -485,6 +657,7 @@
 
     close=()=>{
       close=()=>{};
+      stopAnime();applyAnime=()=>{};
       stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearInterval(follow);lowerSkip();
       if(inline){
         host.remove();veil(false);v.controls=before.controls;
@@ -530,6 +703,10 @@
       if(Math.abs(r.top-h.top)>.5)px('top',(parseFloat(host.style.top)||0)+r.top-h.top);
       if(Math.abs(r.width-h.width)>.5)px('width',r.width);
       if(Math.abs(r.height-h.height)>.5)px('height',r.height);
+      if(!canvas)return;
+      // The video may be larger or smaller than its player.
+      const x=v.getBoundingClientRect();
+      canvas.style.cssText=`left:${x.left-r.left}px;top:${x.top-r.top}px;width:${x.width}px;height:${x.height}px;object-fit:${getComputedStyle(v).objectFit}`;
     };
     const followInline=()=>{
       // A site that takes the player out again and again gets its own back.
@@ -581,9 +758,9 @@
       // In the page, the keys are for the site until the player is clicked.
       if(inline&&!inside.activeElement)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
-      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,quality.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:()=>{v.muted=!v.muted},f:fill,
+      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:()=>{v.muted=!v.muted},f:fill,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
-        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose};
+        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime};
       if(!button)uses[' ']=toggle;
       if(!inline||uses[e.key.length===1?e.key.toLowerCase():e.key]||button||range)e.stopImmediatePropagation();
       if(!menu.hidden&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
@@ -597,6 +774,8 @@
     },{capture:true});
     for(const name of ['keyup','keypress'])on(window,name,e=>e.isTrusted&&(!inline||inside.activeElement)&&e.stopImmediatePropagation(),{capture:true});
     refresh();if(!inline)wake();
+    // The choice that the user made on this site before.
+    if(animeMode!==undefined)applyAnime();else if(navigator.gpu)askAnime('');
     return true;
   };
 

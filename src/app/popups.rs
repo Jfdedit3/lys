@@ -692,6 +692,9 @@ impl App {
         }
     }
     pub(super) fn close_popover(&mut self) {
+        if let Some(k) = self.popover.open {
+            super::site::note(format!("close {k:?}\n{}", std::backtrace::Backtrace::force_capture()));
+        }
         self.recent_tabs = None;
         self.waiting_menu = None;
         if let Some(k) = self.popover.open.take() {
