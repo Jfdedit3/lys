@@ -54,7 +54,7 @@ use popups::{BarMode, CommandBar, Popover};
 pub use previews::PICTURE_WIDTH;
 use previews::{Preview, RecentTabs};
 use serde::Deserialize;
-use site::{Insecure, Offer, SentLogin, SiteDetails};
+use site::{Insecure, Offer, PlayerAnswer, SentLogin, SiteDetails};
 pub use spaces::SpaceChange;
 use spaces::{Asking, DeletedSpace, Service, Swipe};
 use std::{
@@ -235,6 +235,9 @@ pub enum Action {
     OpenSitePanel,
     /// Whether to allow, and whether to remember it.
     AnswerPermission(bool, bool),
+    AnswerPlayer(PlayerAnswer),
+    /// Choice for the active site, or none to ask again.
+    SetSitePlayer(Option<bool>),
     SetPermission(engine::Permission, Option<bool>),
     AskClearSite,
     ManageProfiles,
@@ -302,6 +305,10 @@ pub enum Event {
     PlayerChanged(u64, Option<Player>),
     /// Whether the page or its frames have a video that the player can show.
     VideoSeen(u64, bool),
+    /// The user watches a video of the page, whose player could give way to the one of Lys.
+    PlayerWished(u64),
+    /// The player wants the programs of a mode of Anime4K, or of the one chosen before for an empty name.
+    AnimeAsked(u64, String),
     InputStarted(u64),
     /// Memory and processor time of each process.
     Measured(Vec<crate::usage::Process>),
@@ -521,6 +528,8 @@ impl Event {
             | Event::ElementPicked(id, _)
             | Event::PlayerChanged(id, _)
             | Event::VideoSeen(id, _)
+            | Event::PlayerWished(id)
+            | Event::AnimeAsked(id, _)
             | Event::DownloadAsked(id, _)
             | Event::DownloadRefused(id)
             | Event::DownloadStarted(id, _)
@@ -718,6 +727,10 @@ pub struct Tab {
     player: Option<Player>,
     /// The page has a video for the player of Lys.
     has_video: bool,
+    /// The page waits to know if the player of Lys may replace its own.
+    wishes_player: bool,
+    /// Host where it may until the tab goes to another site.
+    player_once: Option<String>,
     /// Last time it started to play.
     played: Option<Instant>,
     /// Camera and microphone used by the page and its frames.
@@ -780,6 +793,8 @@ impl Tab {
             audio: false,
             player: None,
             has_video: false,
+            wishes_player: false,
+            player_once: None,
             played: None,
             muted: false,
             media: vec![],
@@ -862,6 +877,7 @@ impl Tab {
         self.media.clear();
         self.player = None;
         self.has_video = false;
+        self.wishes_player = false;
         self.requests.clear();
         self.insecure = None;
         self.zoom = 1.0;
@@ -1436,6 +1452,9 @@ impl App {
     fn tab_mut(&mut self, id: u64) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|o| o.id == id)
     }
+    fn active_tab_mut(&mut self) -> Option<&mut Tab> {
+        self.tab_mut(self.active)
+    }
     pub fn active_tab(&self) -> Option<&Tab> {
         self.tabs.iter().find(|o| o.id == self.active)
     }
@@ -1543,6 +1562,7 @@ impl App {
                     o.media.clear();
                     o.player = None;
                     o.has_video = false;
+                    o.wishes_player = false;
                     o.requests.clear();
                 }
                 if let Some(x) = &mut self.translator {
@@ -1646,6 +1666,8 @@ impl App {
                 self.layout();
                 self.invalidate();
             }
+            Event::PlayerWished(id) => self.player_wished(id),
+            Event::AnimeAsked(id, mode) => self.anime_asked(id, &mode),
             Event::LoginFocused(id) => self.login_focused(id),
             Event::LoginSent(id, user, password) => self.login_sent(id, user, password),
             Event::SignedIn(id) => self.signed_in(id),

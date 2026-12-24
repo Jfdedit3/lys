@@ -648,6 +648,19 @@ impl App {
                 self.data.settings.player_button = v.as_bool().unwrap_or(true);
                 self.apply_player();
             }
+            "player_replace" => {
+                self.data.settings.player_replace = text;
+                self.data.player_asked.clear();
+                self.apply_player_choice();
+            }
+            "player_site" => {
+                let h = v["host"].as_str().unwrap_or_default();
+                match v["allow"].as_bool() {
+                    Some(x) => self.data.settings.player_sites.insert(h.into(), x),
+                    None => self.data.settings.player_sites.remove(h),
+                };
+                self.apply_player_choice();
+            }
             "auto_float" => self.data.settings.auto_float = v.as_bool().unwrap_or(true),
             "backups" => self.data.settings.backups = v.as_bool().unwrap_or(true),
             "local_toolbar" => {

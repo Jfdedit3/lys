@@ -824,6 +824,10 @@ impl Page {
                             m if m.starts_with("nav-player") && m.len() < 4000 => {
                                 post(Event::PlayerChanged(id, serde_json::from_str(&m[10..]).ok()));
                             }
+                            m if m.starts_with("nav-anime") && m.len() < 16 => {
+                                post(Event::AnimeAsked(id, m[9..].into()));
+                            }
+                            "nav-replace" => post(Event::PlayerWished(id)),
                             "nav-video1" | "nav-video0" => post(Event::VideoSeen(id, m.ends_with('1'))),
                             "nav-login" => post(Event::LoginFocused(id)),
                             "nav-signed" => post(Event::SignedIn(id)),

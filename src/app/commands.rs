@@ -29,7 +29,7 @@ const SWITCHES: [(&str, &str); 23] = [
     ("update_extensions", "extension_updates"),
 ];
 /// Settings that need more than a switch, or that should not change by accident. The settings page opens on them.
-const SETTINGS: [&str; 66] = [
+const SETTINGS: [&str; 67] = [
     "account",
     "profiles",
     "restore",
@@ -63,6 +63,7 @@ const SETTINGS: [&str; 66] = [
     "smartscreen",
     "export_data",
     "erase_data",
+    "player_replace",
     "allowed_sites",
     "block_languages",
     "block_lists",

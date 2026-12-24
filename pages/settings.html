@@ -33,6 +33,16 @@ function allowedSites(){
   return box;
 }
 
+/* Sites where the player of Lys takes the place of theirs, or may not */
+function playerSites(){
+  const box=el('div'),set=(h,x)=>{if(x===null)delete S.player_sites[h];else S.player_sites[h]=x;send('player_site',{host:h,allow:x})};
+  const fill=()=>box.replaceChildren(...Object.keys(S.player_sites).sort().map(h=>row(h,null,el('div',{class:'actions'},
+    el('select',{'aria-label':h,onchange:e=>set(h,e.target.value==='1')},[['1',T.allowed],['0',T.blocked]].map(([v,t])=>{const o=el('option',{value:v},t);o.selected=(v==='1')===S.player_sites[h];return o})),
+    textLink(T.remove,()=>{set(h,null);fill()})))));
+  fill();box.words=fold(T.player_replace+' '+Object.keys(S.player_sites).join(' '));
+  return box;
+}
+
 function lightSites(){
   const box=el('div');
   const back=h=>{S.light_sites=S.light_sites.filter(x=>x!==h);send('darken_site',h)};
@@ -622,6 +632,7 @@ const sections={
   pages:['\uE774',T.web_pages,()=>[
     group(null,
       setting('player_button',row(T.player_button,T.player_button_hint,toggle('player_button'))),
+      setting('player_replace',row(T.player_replace,T.player_replace_hint,choice('player_replace',[['ask',T.ask],['all',T.player_replace_all],['none',T.never]]))),playerSites(),
       setting('auto_float',row(T.auto_float,T.auto_float_hint,toggle('auto_float'))),
       setting('block_autoplay',row(T.block_autoplay,T.block_autoplay_hint,toggle('block_autoplay'))),
       setting('local_toolbar',row(T.local_toolbar,T.local_toolbar_hint,toggle('local_toolbar')))),

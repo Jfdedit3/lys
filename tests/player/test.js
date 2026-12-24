@@ -1,4 +1,5 @@
-// Tests pages/player.js in a browser: `npm install --no-save playwright-core` then `node tests/player/test.js`.
+// Tests pages/player.js in a browser: `npm install --no-save playwright-core` then `node tests/player/test.js`,
+// with the names of some tests to only run those.
 // `CHROME` can hold the path of the browser, and Google Chrome is used otherwise.
 const { chromium } = require('playwright-core');
 const fs = require('fs'), http = require('http'), path = require('path');
@@ -23,6 +24,19 @@ const pages = {
   site: `<div style="position:relative;width:800px">${video()}<div class=vjs-text-track-display id=words>Hello there</div>
     <button class=skip-ad-button id=skip onclick="if(event.isTrusted){self.skipped=true;this.remove()}">Skip</button></div>`,
   ownWords: `<div>${video('')}<p id=words>Good morning</p></div><script>const t=v.addTextTrack('subtitles');t.mode='hidden';t.addCue(new VTTCue(0,19,'<i>Good morning</i>'))</script>`,
+  // Like YouTube: controls beside the box of the video, which show while it is paused.
+  usual: `<style>.html5-video-player{position:relative;width:800px;height:450px}.bar{position:absolute;bottom:0;width:100%;z-index:60;background:red}</style>
+    <h1>Title</h1><div class=html5-video-player id=place><div>${video()}</div><div class=bar id=bar>controls</div>
+    <div class="ytp-caption-window-container" id=words style="position:absolute;top:200px">Hello</div></div><p id=below style="margin-top:1500px">Comments</p>
+    <script>clicks=0;place.addEventListener('click',()=>clicks++)</script>`,
+  // Neither a known name nor a box of its own.
+  unknown: `<main><h1 id=title>Title</h1>${video('controls')}<div id=bar style="position:absolute;top:400px;left:20px;width:300px">controls</div><p id=below>Text</p></main>`,
+  small: `<video id=v src=/video.webm autoplay muted width=240 height=135></video>`,
+  replacedFrame: `<h1 id=title>Title</h1>${frame('one')}`,
+  anime: video('style="object-fit:contain"'),
+  animeFrame: frame('one'),
+  // Another site that does not let its video be read.
+  forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
   hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
 };
@@ -41,7 +55,40 @@ const server = http.createServer((q, r) => {
   r.end(data.subarray(from, to + 1));
 });
 
+// Whether the player is in the page, exactly over an element.
+const covers = e => {
+  const x = document.querySelector('lys-player')?.getBoundingClientRect(), y = e.getBoundingClientRect();
+  return !!x && !e.matches(':popover-open') && ['left', 'top', 'width', 'height'].every(k => Math.abs(x[k] - y[k]) < 1.5);
+};
 let failed = 0;
+// The emulated card of a machine without a screen loses its device as soon as any canvas of WebGPU shows. So what would
+// show is drawn to a texture, which can also be read back.
+const aside = () => {
+  let device, target;
+  const { configure } = GPUCanvasContext.prototype;
+  GPUCanvasContext.prototype.configure = function (x) { device = x.device; target = null; return configure.call(this, x); };
+  GPUCanvasContext.prototype.getCurrentTexture = function () {
+    const { width, height } = this.canvas;
+    if (target?.width !== width) target = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 | 1 });
+    return target;
+  };
+  // Mean difference with the video, from 0 to 255, and whether it is the very same.
+  self.compare = async () => {
+    const { width, height } = target, row = Math.ceil(width * 4 / 256) * 256;
+    const buffer = device.createBuffer({ size: row * height, usage: 1 | 8 }), encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: row }, [width, height]);
+    device.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(1);
+    const mine = new Uint8Array(buffer.getMappedRange()), swap = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra');
+    const c = new OffscreenCanvas(width, height).getContext('2d');
+    c.drawImage(v, 0, 0, width, height);
+    const { data } = c.getImageData(0, 0, width, height);
+    let sum = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++)
+      sum += Math.abs(mine[y * row + x * 4 + (swap ? 2 - k : k)] - data[(y * width + x) * 4 + k]);
+    return sum / (width * height * 3);
+  };
+};
 const tests = {
   async one(p, is) {
     await is('Lys is told of the video', () => told.at(-1) === 'nav-video1');
@@ -117,6 +164,127 @@ const tests = {
     await p.press();
     await is('subtitles of an unknown player', () => document.querySelector('lys-player').shadowRoot.querySelector('.subtitles').innerText === 'Good morning');
   },
+  async usual(p, is) {
+    await p.mouse.click(900, 600);
+    await is('Lys is asked once', () => told.filter(x => x === 'nav-replace').length === 1);
+    await is('nothing changes before the answer', () => !document.querySelector('lys-player [popover]') && getComputedStyle(bar).visibility === 'visible' && !place.hasAttribute('data-lys-place'));
+    await p.replace(true);
+    await is('it takes the place of the player', `(${covers})(place)`);
+    await is('whose controls hide', () => getComputedStyle(bar).visibility === 'hidden');
+    await is('but not its subtitles, nor the page', () => getComputedStyle(words).visibility === 'visible' && getComputedStyle(below).visibility === 'visible');
+    await p.evaluate(() => scrollTo(0, 120));
+    await is('it scrolls with the page', `(${covers})(place)`);
+    await p.evaluate(() => { scrollTo(0, 0); place.style.width = '600px'; });
+    await is('and follows its size', `(${covers})(place)`);
+    await p.mouse.click(300, 300);
+    await is('a click pauses', () => v.paused);
+    await is('and the site does not see it', () => clicks === 0);
+    await p.keyboard.press('k');
+    await is('keys work after a click', () => !v.paused);
+    await p.mouse.dblclick(300, 300);
+    await is('a double click fills the screen', () => !!document.fullscreenElement && v.matches(':popover-open'));
+    await p.keyboard.press('Escape');
+    await is('escape goes back to the page', () => !document.fullscreenElement && !v.matches(':popover-open'));
+    await is('still in place', `(${covers})(place)`);
+    await is('with the keys', () => document.querySelector('lys-player')?.shadowRoot.activeElement);
+    await p.press();
+    await is('the button of the address bar still fills the window', () => v.matches(':popover-open'));
+    await p.keyboard.press('Escape');
+    await is('and back', `!v.matches(':popover-open') && (${covers})(place)`);
+    await p.evaluate(() => place.classList.add('ad-showing'));
+    await is('an advert gets the player of the site', () => !document.querySelector('lys-player') && getComputedStyle(bar).visibility === 'visible');
+    await p.evaluate(() => place.classList.remove('ad-showing'));
+    await is('until it ends', `(${covers})(place)`);
+    await p.mouse.move(300, 250);
+    await p.locator('lys-player button[title="Back to the player of the site"]').click();
+    await p.waitForTimeout(2500);
+    await is('the user can go back to the player of the site', () => !document.querySelector('lys-player,[data-lys-place],[data-lys-veiled]') && getComputedStyle(bar).visibility === 'visible');
+  },
+  async unknown(p, is) {
+    await p.replace(true);
+    await is('it covers the video only', `(${covers})(v)`);
+    await is('and hides the controls over it', () => !v.controls && getComputedStyle(bar).visibility === 'hidden');
+    await is('not the rest', () => [title, below].every(x => getComputedStyle(x).visibility === 'visible'));
+    await p.replace(false);
+    await is('all is as before once refused', () => v.controls && getComputedStyle(bar).visibility === 'visible' && !document.querySelector('lys-player,[data-lys-place],[data-lys-veiled]'));
+    await p.replace(true);
+    await p.evaluate(() => { const x = v.cloneNode(); v.replaceWith(x); x.muted = true; return x.play(); });
+    await is('another video gets it too', `(${covers})(v)`);
+  },
+  async small(p, is) {
+    await p.mouse.click(700, 600);
+    await p.replace(true);
+    await p.waitForTimeout(2300);
+    await is('small videos are left alone', () => !told.includes('nav-replace') && !document.querySelector('[data-lys-place]'));
+  },
+  async replacedFrame(p, is) {
+    await p.frames()[1].locator('video').click();
+    await is('Lys is asked for a video in a frame', () => told.includes('nav-replace'));
+    await p.replace(true);
+    const inside = await p.frames()[1].waitForFunction(`(${covers})(v)`, null, { timeout: 5000 }).then(() => true, () => false);
+    await is('it takes its place in the frame', String(inside));
+    await is('which stays where it is', () => f.getBoundingClientRect().width < innerWidth && !f.hasAttribute('data-lys-player'));
+  },
+  async anime(p, is, gpu) {
+    if (!gpu) return console.log('skip anime: no WebGPU here');
+    await p.replace(true);
+    await is('Lys is asked for the choice of the site', () => told.includes('nav-anime'));
+    await p.evaluate(() => dispatchEvent(new CustomEvent('lys-player-anime', { detail: { mode: 'off', graph: null } })));
+    await p.mouse.click(300, 200);
+    await p.evaluate(aside);
+    const same = async mode => {
+      await p.evaluate(() => v.pause());
+      await p.waitForTimeout(700);
+      const apart = await p.evaluate(() => compare());
+      await is(`${mode} is the picture of the video, only sharper (${apart.toFixed(2)})`, String(apart > .05 && apart < 4));
+      await p.evaluate(() => v.play());
+    };
+    await p.choose('fast', 'Fast');
+    const drawn = () => {
+      const c = document.querySelector('lys-player')?.shadowRoot.querySelector('canvas:not(.off)');
+      return !!c && c.width === v.videoWidth * 2 && c.height === v.videoHeight * 2;
+    };
+    await is('the picture is twice as large', drawn);
+    await is('over the video', () => {
+      const [a, b] = [document.querySelector('lys-player').shadowRoot.querySelector('canvas'), v].map(e => e.getBoundingClientRect());
+      return ['left', 'top', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1.5);
+    });
+    await same('fast');
+    for (const mode of ['a', 'b', 'c']) {
+      await p.choose(mode, `Mode ${mode.toUpperCase()}`);
+      await is('mode ' + mode, drawn);
+      await same(mode);
+    }
+    await p.press();
+    await is('it stays when the window is filled', drawn);
+    await p.choose('off', 'Off');
+    await is('and goes away', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+  },
+  async animeFrame(p, is, gpu) {
+    if (!gpu) return;
+    await p.frames()[1].evaluate(aside);
+    await p.press();
+    await is('Lys is asked by a frame', () => told.includes('nav-anime'));
+    await p.anime('fast');
+    const drawn = await p.frames()[1].waitForFunction(() => document.querySelector('lys-player')?.shadowRoot.querySelector('canvas:not(.off)')?.width === 640, null, { timeout: 15000 }).then(() => true, () => false);
+    const state = await p.frames()[1].evaluate(async () => {
+      const { shadowRoot: s } = document.querySelector('lys-player') || {}, c = s?.querySelector('canvas');
+      return JSON.stringify([c && [c.width, c.className], s?.querySelector('.said').textContent, !!await navigator.gpu?.requestAdapter(), v.paused, v.currentTime, document.visibilityState]);
+    });
+    await is(`and the frame draws ${state}`, String(drawn));
+    const apart = drawn && await p.frames()[1].evaluate(async () => { v.pause(); await new Promise(r => setTimeout(r, 700)); return compare(); });
+    await is(`the picture of the video (${apart})`, String(apart > .05 && apart < 4));
+  },
+  async forbiddenVideo(p, is, gpu) {
+    if (!gpu) return;
+    await p.press();
+    await p.anime('fast');
+    await is('a video that may not be read says so', () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && x.querySelector('.said').textContent === 'This video cannot be improved';
+    });
+    await is('and still plays', () => !v.paused);
+  },
   async hls(p, is) {
     await p.press();
     await p.keyboard.press('q');
@@ -129,12 +297,26 @@ const tests = {
   await new Promise(r => server.listen(0, r));
   const browser = await chromium.launch({
     ...process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' },
-    args: ['--autoplay-policy=no-user-gesture-required'],
+    // The graphics card of a test machine is a program.
+    args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',
+      '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
   });
   const run = async ([name, test]) => {
     const p = await browser.newPage({ viewport: { width: 1100, height: 700 } });
     const say = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', `${name}: ${what}`); if (!ok) failed++; };
     p.on('pageerror', e => say(false, e.message));
+    p.replace = on => p.evaluate(on => { dispatchEvent(new CustomEvent('lys-player-replace', { detail: on })); }, on);
+    // The answer of Lys to the last question.
+    p.anime = mode => p.evaluate(([mode, graph]) => {
+      dispatchEvent(new CustomEvent('lys-player-anime', { detail: { mode, graph } }));
+    }, [mode, mode === 'off' ? null : JSON.parse(fs.readFileSync(`${root}/assets/anime4k/${mode}.json`))]);
+    // The choice of the user, then the answer.
+    p.choose = async (mode, name) => {
+      await p.keyboard.press('a');
+      await p.locator('lys-player .menu button', { hasText: name }).click();
+      await p.waitForFunction(mode => told.at(-1) === 'nav-anime' + mode, mode);
+      await p.anime(mode);
+    };
     p.press = async () => {
       await p.evaluate(() => new Promise(r => dispatchEvent(new CustomEvent('lys-player', { detail: r }))));
       await p.waitForTimeout(400);
@@ -144,13 +326,19 @@ const tests = {
       await p.goto(`http://127.0.0.1:${server.address().port}/${name}`);
       for (const f of p.frames()) await f.waitForFunction(() => [...document.querySelectorAll('video[autoplay]')].every(v => v.currentTime > 0));
       await p.waitForTimeout(500);
-      await test(p, async (what, check) => say(await p.waitForFunction(check, null, { timeout: 5000 }).then(() => true, () => false), what));
+      // Fewer pictures to draw. Lys gives up on a card that is too slow, as this one can be.
+      if (name.startsWith('anime')) for (const f of p.frames()) await f.evaluate(() => document.querySelectorAll('video').forEach(v => v.playbackRate = .25));
+      const gpu = await p.evaluate(async () => !!await navigator.gpu?.requestAdapter());
+      await test(p, async (what, check) => say(await p.waitForFunction(check, null, { timeout: name.startsWith('anime') ? 15000 : 5000 }).then(() => true, () => false), what), gpu);
     } catch (e) { say(false, e.message); }
     await p.close();
   };
   // Two at a time: only one page has the focus of the browser, but each one believes that it does.
-  const left = Object.entries(tests);
-  await Promise.all([0, 1].map(async () => { while (left.length) await run(left.shift()); }));
+  const left = Object.entries(tests).filter(([name]) => process.argv.length < 3 || process.argv.includes(name));
+  // Those that draw go alone, as the processor does the work of the card.
+  const draws = left.filter(([name]) => name.startsWith('anime')), others = left.filter(x => !draws.includes(x));
+  await Promise.all([0, 1].map(async () => { while (others.length) await run(others.shift()); }));
+  for (const x of draws) await run(x);
   await browser.close();
   console.log(failed ? `${failed} failed` : 'All passed');
   process.exit(failed ? 1 : 0);
