@@ -7,9 +7,16 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-struct Server(SocketAddr);
+struct Server(SocketAddr, sqlx::PgPool);
 impl Server {
     async fn start() -> Option<Self> {
+        Self::with(Limits::new(false)).await
+    }
+    /// Believes the addresses given to `ask_from`.
+    async fn proxied() -> Option<Self> {
+        Self::with(Limits::new(true)).await
+    }
+    async fn with(limits: Limits) -> Option<Self> {
         let Ok(url) = std::env::var("LYS_TEST_DATABASE") else {
             eprintln!("LYS_TEST_DATABASE is not set, so this test did nothing");
             return None;
@@ -18,15 +25,18 @@ impl Server {
         sqlx::migrate!().run(&db).await.unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let app = router(App { db, limits: Arc::new(Limits::new(false)) });
+        let app = router(App { db: db.clone(), limits: Arc::new(limits) });
         tokio::spawn(async move { axum::serve(listener, app).await });
-        Some(Server(address))
+        Some(Server(address, db))
     }
     async fn ask(&self, method: &str, path: &str, token: &str, body: Value) -> (u16, Value) {
+        self.ask_from("9.9.9.9", method, path, token, body).await
+    }
+    async fn ask_from(&self, from: &str, method: &str, path: &str, token: &str, body: Value) -> (u16, Value) {
         let body = if body.is_null() { String::new() } else { body.to_string() };
         let mut s = TcpStream::connect(self.0).await.unwrap();
         let head = format!(
-            "{method} {path} HTTP/1.1\r\nhost: x\r\nconnection: close\r\nauthorization: Bearer {token}\r\n\
+            "{method} {path} HTTP/1.1\r\nhost: x\r\nconnection: close\r\nx-forwarded-for: {from}\r\nauthorization: Bearer {token}\r\n\
              content-type: application/json\r\ncontent-length: {}\r\n\r\n",
             body.len()
         );
@@ -91,7 +101,75 @@ async fn opens_and_closes_accounts() {
     let last = s.fine("POST", "/v1/sessions", "", json!({ "name": name, "auth": bytes(2, 32) })).await;
     assert_eq!(s.ask("POST", "/v1/accounts/delete", &token(&last), json!({ "auth": bytes(9, 32) })).await.0, 403);
     s.fine("POST", "/v1/accounts/delete", &token(&last), json!({ "auth": bytes(2, 32) })).await;
-    assert_eq!(s.ask("POST", "/v1/salt", "", json!({ "name": name })).await.0, 403);
+    // A name that nobody has any more looks like any other, and always gets the same salt.
+    let salt = s.fine("POST", "/v1/salt", "", json!({ "name": name })).await["salt"].clone();
+    assert_ne!(salt, bytes(1, 16));
+    assert_eq!(salt.as_str().unwrap().len(), bytes(1, 16).as_str().unwrap().len());
+    assert_eq!(s.fine("POST", "/v1/salt", "", json!({ "name": name })).await["salt"], salt);
+    assert_ne!(s.fine("POST", "/v1/salt", "", json!({ "name": new_name() })).await["salt"], salt);
+}
+
+#[tokio::test]
+async fn nobody_can_lock_someone_out() {
+    let Some(s) = Server::proxied().await else { return };
+    let name = new_name();
+    s.fine("POST", "/v1/accounts", "", account(&name)).await;
+    let sign_in = |auth: u8| json!({ "name": name, "auth": bytes(auth, 32) });
+    for _ in 0..20 {
+        assert_eq!(s.ask_from("6.6.6.6", "POST", "/v1/sessions", "", sign_in(9)).await.0, 403);
+    }
+    assert_eq!(s.ask_from("6.6.6.6", "POST", "/v1/sessions", "", sign_in(2)).await.0, 429);
+    assert_eq!(s.ask_from("1.1.1.1", "POST", "/v1/sessions", "", sign_in(2)).await.0, 200);
+}
+
+#[tokio::test]
+async fn counts_what_is_deleted() {
+    let Some(s) = Server::start().await else { return };
+    let name = new_name();
+    let a = token(&s.fine("POST", "/v1/accounts", "", account(&name)).await);
+    let room = async || -> (i64, i64) {
+        let sql =
+            "SELECT bytes, (SELECT count(*) FROM items WHERE account = accounts.id) FROM accounts WHERE name = $1";
+        sqlx::query_as(sql).bind(&name).fetch_one(&s.1).await.unwrap()
+    };
+    let item = |id: u8, base: i64, data: Value| json!({ "id": bytes(id, 16), "base": base, "data": data });
+    let send = async |items: Value| s.fine("POST", "/v1/sync", &a, json!({ "since": 0, "items": items })).await;
+
+    // Nothing is kept of an item that was never there.
+    let r = send(json!([item(1, 0, Value::Null), item(2, 0, bytes(1, 500))])).await;
+    assert_eq!(r["saved"], json!([0, 1]));
+    assert_eq!(room().await, (500, 1));
+    send(json!([item(2, 1, Value::Null)])).await;
+    assert_eq!(room().await, (crate::sync::DELETED_BYTES, 1));
+    send(json!([item(2, 0, bytes(1, 300))])).await;
+    assert_eq!(room().await, (300, 1));
+    send(json!([item(2, 3, Value::Null)])).await;
+
+    // Forgotten after a while, and its room is free again.
+    let old = "UPDATE items SET changed = now() - interval '2 years'
+               WHERE account = (SELECT id FROM accounts WHERE name = $1)";
+    sqlx::query(old).bind(&name).execute(&s.1).await.unwrap();
+    crate::clean(&s.1).await.unwrap();
+    assert_eq!(room().await, (0, 0));
+}
+
+#[tokio::test]
+async fn sends_big_items_in_parts() {
+    let Some(s) = Server::start().await else { return };
+    let a = token(&s.fine("POST", "/v1/accounts", "", account(&new_name())).await);
+    for part in 0..2u8 {
+        let items: Vec<_> = (0..5u8)
+            .map(|i| json!({ "id": bytes(part * 5 + i, 16), "base": 0, "data": bytes(1, 1_000_000) }))
+            .collect();
+        s.fine("POST", "/v1/sync", &a, json!({ "since": 99, "items": items })).await;
+    }
+    let (mut since, mut sizes, mut more) = (json!(0), vec![], true);
+    while more {
+        let r = s.fine("POST", "/v1/sync", &a, json!({ "since": since })).await;
+        sizes.push(r["items"].as_array().unwrap().len());
+        (since, more) = (r["since"].clone(), r["more"].as_bool().unwrap());
+    }
+    assert_eq!((sizes, since), (vec![4, 4, 2], json!(10)));
 }
 
 #[tokio::test]

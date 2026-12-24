@@ -12,10 +12,13 @@ pub const MAX_REQUEST: usize = 8 << 20;
 const MAX_ITEM: usize = 1 << 20;
 /// Room of one account.
 const MAX_BYTES: i64 = 100 << 20;
+/// Room that a deleted item still takes, until `clean` forgets it. Less than any encrypted item, so deleting always
+/// makes room.
+pub const DELETED_BYTES: i64 = 128;
 const MAX_ITEMS: usize = 1000;
 /// Items and bytes of one answer. The browser asks again for the rest.
 const PAGE: i64 = 1000;
-const PAGE_BYTES: usize = 4 << 20;
+const PAGE_BYTES: i64 = 4 << 20;
 const MAX_MESSAGE: usize = 16 << 10;
 const MAX_MESSAGES: i64 = 100;
 
@@ -59,6 +62,9 @@ struct Message {
     data: Bytes,
 }
 
+/// Id, number and data of an item, then how many follow the number that was asked, up to `PAGE`.
+type Row = (Vec<u8>, i64, Option<Vec<u8>>, i64);
+
 pub async fn sync(State(app): State<App>, device: Device, Json(q): Json<Request>) -> Answer<Json<Reply>> {
     if q.items.len() > MAX_ITEMS || q.read.len() > MAX_ITEMS {
         return Err(Failure::INVALID);
@@ -81,21 +87,23 @@ pub async fn sync(State(app): State<App>, device: Device, Json(q): Json<Request>
             .await?;
     }
 
-    let rows: Vec<(Vec<u8>, i64, Option<Vec<u8>>)> =
-        sqlx::query_as("SELECT id, seq, data FROM items WHERE account = $1 AND seq > $2 ORDER BY seq LIMIT $3")
-            .bind(device.account)
-            .bind(q.since)
-            .bind(PAGE)
-            .fetch_all(&app.db)
-            .await?;
-    reply.more = rows.len() as i64 == PAGE;
-    let mut size = 0;
-    for (id, seq, data) in rows {
-        size += data.as_ref().map_or(0, Vec::len);
-        if size > PAGE_BYTES && reply.since > q.since {
-            reply.more = true;
-            break;
-        }
+    // The database measures the page, so that what does not fit in it is never read. One item always does.
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, seq, data, found FROM (
+             SELECT *, row_number() OVER w AS place, sum(coalesce(length(data), 0)) OVER w AS size,
+                    count(*) OVER () AS found
+             FROM (SELECT id, seq, data FROM items WHERE account = $1 AND seq > $2 ORDER BY seq LIMIT $3) next
+             WINDOW w AS (ORDER BY seq)
+         ) page WHERE place = 1 OR size <= $4 ORDER BY seq",
+    )
+    .bind(device.account)
+    .bind(q.since)
+    .bind(PAGE)
+    .bind(PAGE_BYTES)
+    .fetch_all(&app.db)
+    .await?;
+    reply.more = rows.first().is_some_and(|x| x.3 == PAGE || x.3 > rows.len() as i64);
+    for (id, seq, data, _) in rows {
         reply.since = seq;
         // What the device has just sent does not come back.
         if !reply.saved.contains(&Some(seq)) {
@@ -121,11 +129,12 @@ async fn save(app: &App, account: i64, items: &[Change]) -> Answer<Vec<Option<i6
         .await?;
     let ids: Vec<&[u8]> = items.iter().map(|x| x.id.0.as_slice()).collect();
     let known: Vec<(Vec<u8>, i64, i64)> = sqlx::query_as(
-        "SELECT id, CASE WHEN data IS NULL THEN 0 ELSE seq END, coalesce(length(data), 0)::bigint
+        "SELECT id, CASE WHEN data IS NULL THEN 0 ELSE seq END, coalesce(length(data), $3)::bigint
          FROM items WHERE account = $1 AND id = ANY($2)",
     )
     .bind(account)
     .bind(&ids)
+    .bind(DELETED_BYTES)
     .fetch_all(&mut *t)
     .await?;
     let mut known: HashMap<&[u8], (i64, i64)> = known.iter().map(|x| (x.0.as_slice(), (x.1, x.2))).collect();
@@ -133,18 +142,24 @@ async fn save(app: &App, account: i64, items: &[Change]) -> Answer<Vec<Option<i6
     let mut bytes = before;
     let (mut saved, mut new_ids, mut seqs, mut data) = (vec![], vec![], vec![], vec![]);
     for x in items {
-        let (last, size) = known.get(x.id.0.as_slice()).copied().unwrap_or_default();
+        let id = x.id.0.as_slice();
+        // Nothing to delete, so nothing to remember.
+        if x.base == 0 && x.data.is_none() && !known.contains_key(id) {
+            saved.push(Some(0));
+            continue;
+        }
+        let (last, size) = known.get(id).copied().unwrap_or_default();
         // Another device has changed it since. The same item cannot come twice in one request either.
-        if last != x.base || new_ids.contains(&x.id.0.as_slice()) {
+        if last != x.base || new_ids.contains(&id) {
             saved.push(None);
             continue;
         }
         seq += 1;
         let new = x.data.as_ref().map(|d| d.0.as_slice());
-        let new_size = new.map_or(0, <[u8]>::len) as i64;
+        let new_size = new.map_or(DELETED_BYTES, |d| d.len() as i64);
         bytes += new_size - size;
-        known.insert(&x.id.0, (seq, new_size));
-        new_ids.push(x.id.0.as_slice());
+        known.insert(id, (seq, new_size));
+        new_ids.push(id);
         seqs.push(seq);
         data.push(new);
         saved.push(Some(seq));

@@ -33,6 +33,11 @@ impl Limits {
         x.0 += 1;
         x.0 <= max
     }
+    /// Whether `max` tries were already counted. Counts nothing.
+    pub fn is_reached(&self, key: &str, max: u32) -> bool {
+        let counts = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        counts.get(key).is_some_and(|x| x.1 > Instant::now() && x.0 >= max)
+    }
     pub fn forget_old(&self) {
         let now = Instant::now();
         self.counts.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, x| x.1 > now);
@@ -65,6 +70,7 @@ mod tests {
         let l = Limits::new(false);
         assert!((0..3).all(|_| l.allow("a".into(), 3, 60)));
         assert!(!l.allow("a".into(), 3, 60) && l.allow("b".into(), 3, 60));
+        assert!(l.is_reached("a", 3) && !l.is_reached("a", 5) && !l.is_reached("none", 1));
         assert!(l.allow("c".into(), 1, 0) && l.allow("c".into(), 1, 0));
         l.forget_old();
         assert_eq!(l.counts.lock().unwrap().len(), 2);

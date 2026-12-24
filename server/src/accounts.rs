@@ -19,11 +19,20 @@ fn clean_name(name: &str) -> Answer<String> {
 fn is_same(key: &Bytes, known: &[u8]) -> bool {
     hash(&key.0) == known
 }
-/// Few enough tries to make guessing useless, for one account and from one place.
+/// Wrong keys for one account from everywhere, in 15 minutes. Far more than one place can send, so that nobody
+/// alone can keep the owner out.
+const MAX_WRONG: u32 = 1000;
+/// Few enough tries to make guessing useless, from one place and for one account.
 fn limit_tries(app: &App, name: &str, from: &Visitor) -> Answer<()> {
-    let for_name = app.limits.allow(format!("name {name}"), 20, 900);
-    let from_place = app.limits.allow(format!("from {}", from.0), 60, 900);
-    if for_name && from_place { Ok(()) } else { Err(Failure::TOO_MANY) }
+    // The place comes first: once it is refused, the names it sends are not even remembered.
+    let fine = app.limits.allow(format!("from {}", from.0), 60, 900)
+        && app.limits.allow(format!("name {name} {}", from.0), 20, 900)
+        && !app.limits.is_reached(&format!("wrong {name}"), MAX_WRONG);
+    if fine { Ok(()) } else { Err(Failure::TOO_MANY) }
+}
+fn wrong_key(app: &App, name: &str) -> Failure {
+    app.limits.allow(format!("wrong {name}"), MAX_WRONG, 900);
+    Failure::REFUSED
 }
 async fn new_device(db: &mut PgConnection, account: i64) -> Answer<(i64, Bytes)> {
     let token = random::<32>();
@@ -50,12 +59,17 @@ pub struct Name {
 pub struct Salt {
     salt: Bytes,
 }
+/// A name that nobody has gets a salt too, always the same, so the answer does not tell which accounts exist.
 pub async fn salt(State(app): State<App>, from: Visitor, Json(q): Json<Name>) -> Answer<Json<Salt>> {
     let name = clean_name(&q.name)?;
     limit_tries(&app, &name, &from)?;
-    let salt: Option<Vec<u8>> =
-        sqlx::query_scalar("SELECT salt FROM accounts WHERE name = $1").bind(name).fetch_optional(&app.db).await?;
-    Ok(Json(Salt { salt: Bytes(salt.ok_or(Failure::REFUSED)?) }))
+    let (secret, salt): (Vec<u8>, Option<Vec<u8>>) =
+        sqlx::query_as("SELECT secret, (SELECT salt FROM accounts WHERE name = $1) FROM server")
+            .bind(&name)
+            .fetch_one(&app.db)
+            .await?;
+    let made_up = hash(&[&secret, name.as_bytes()].concat())[..16].to_vec();
+    Ok(Json(Salt { salt: Bytes(salt.unwrap_or(made_up)) }))
 }
 
 #[derive(Deserialize)]
@@ -107,9 +121,11 @@ pub async fn sign_in(State(app): State<App>, from: Visitor, Json(q): Json<SignIn
     let name = clean_name(&q.name)?;
     limit_tries(&app, &name, &from)?;
     let mut t = app.db.begin().await?;
-    let found: Option<(i64, Vec<u8>, Vec<u8>)> =
-        sqlx::query_as("SELECT id, auth, key FROM accounts WHERE name = $1").bind(name).fetch_optional(&mut *t).await?;
-    let (id, _, key) = found.filter(|x| is_same(&q.auth, &x.1)).ok_or(Failure::REFUSED)?;
+    let found: Option<(i64, Vec<u8>, Vec<u8>)> = sqlx::query_as("SELECT id, auth, key FROM accounts WHERE name = $1")
+        .bind(&name)
+        .fetch_optional(&mut *t)
+        .await?;
+    let (id, _, key) = found.filter(|x| is_same(&q.auth, &x.1)).ok_or_else(|| wrong_key(&app, &name))?;
     let (device, token) = new_device(&mut t, id).await?;
     t.commit().await?;
     Ok(Json(Session { device, token, key: Some(Bytes(key)) }))
@@ -134,10 +150,10 @@ async fn find_recovery(app: &App, from: &Visitor, q: &Recovery) -> Answer<(i64, 
     limit_tries(app, &name, from)?;
     let found: Option<(i64, Vec<u8>, Vec<u8>)> =
         sqlx::query_as("SELECT id, recovery, recovery_key FROM accounts WHERE name = $1")
-            .bind(name)
+            .bind(&name)
             .fetch_optional(&app.db)
             .await?;
-    found.filter(|x| is_same(&q.recovery, &x.1)).map(|x| (x.0, x.2)).ok_or(Failure::REFUSED)
+    found.filter(|x| is_same(&q.recovery, &x.1)).map(|x| (x.0, x.2)).ok_or_else(|| wrong_key(app, &name))
 }
 pub async fn recover(State(app): State<App>, from: Visitor, Json(q): Json<Recovery>) -> Answer<Json<Recovered>> {
     Ok(Json(Recovered { recovery_key: Bytes(find_recovery(&app, &from, &q).await?.1) }))

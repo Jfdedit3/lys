@@ -162,11 +162,29 @@ pub async fn clean(db: &PgPool) -> sqlx::Result<()> {
         "DELETE FROM shares WHERE expires < now()",
         "DELETE FROM messages WHERE sent < now() - interval '30 days'",
         "DELETE FROM devices WHERE seen < now() - interval '1 year'",
-        "DELETE FROM items WHERE data IS NULL AND changed < now() - interval '13 months'",
     ] {
         sqlx::query(rule).execute(db).await?;
     }
-    Ok(())
+    // The accounts are locked first, as when a device saves its changes. Their room is given back.
+    let mut t = db.begin().await?;
+    sqlx::query(
+        "SELECT id FROM accounts WHERE id IN
+             (SELECT account FROM items WHERE data IS NULL AND changed < now() - interval '13 months')
+         ORDER BY id FOR UPDATE",
+    )
+    .execute(&mut *t)
+    .await?;
+    sqlx::query(
+        "WITH gone AS (
+             DELETE FROM items WHERE data IS NULL AND changed < now() - interval '13 months' RETURNING account
+         )
+         UPDATE accounts SET bytes = bytes - n * $1
+         FROM (SELECT account, count(*) AS n FROM gone GROUP BY account) x WHERE id = x.account",
+    )
+    .bind(sync::DELETED_BYTES)
+    .execute(&mut *t)
+    .await?;
+    t.commit().await
 }
 
 async fn stop() {
