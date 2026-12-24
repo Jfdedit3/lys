@@ -1,0 +1,26 @@
+name: Extension probe
+on:
+  push:
+    branches: ["claude/magical-fermi-pt8o4a"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --no-run
+      - name: Without Defender
+        run: cargo test --locked probe -- --nocapture --test-threads=1
+      - name: With Defender
+        if: always()
+        shell: pwsh
+        run: |
+          Get-MpPreference | Select-Object DisableRealtimeMonitoring, ExclusionPath | Format-List
+          Remove-MpPreference -ExclusionPath C:\, D:\ -ErrorAction Continue
+          Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Continue
+          Start-Sleep 15
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AMRunningMode | Format-List
+          cargo test --locked probe -- --nocapture --test-threads=1

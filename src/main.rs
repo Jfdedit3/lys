@@ -23,6 +23,8 @@ mod notifications;
 mod passwords;
 mod pdf;
 mod place;
+#[cfg(test)]
+mod probe;
 mod profiles;
 mod sharing;
 mod shortcuts;

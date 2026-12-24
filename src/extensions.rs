@@ -289,6 +289,7 @@ fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
     let received =
         unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(package.as_os_str()), 0, None) };
     let content = fs::read(&package);
+    println!("  package {received:?} {:?}", content.as_ref().map(Vec::len));
     let _ = fs::remove_file(&package);
     let content = content.ok().filter(|_| received.is_ok()).ok_or("extension_not_received")?;
     // What the stores answer for an extension that they only have for older engines.
@@ -298,12 +299,12 @@ fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
     // The folder only gets its final name once it is complete.
     let part = root().join(format!("{id}.part"));
     let _ = fs::remove_dir_all(&part);
-    let done = crx::extract(&content, id, &part)
+    let done = crx::extract(&content, id, &part).inspect(|_| println!("  extracted"))
         .and_then(|key| prepare(&part, Some(&key)))
         .ok_or("extension_failed")
         .and_then(|_| {
             let _ = fs::remove_dir_all(to);
-            fs::rename(&part, to).map_err(|_| "extension_failed")
+            fs::rename(&part, to).inspect_err(|e| println!("  RENAME {e:?}")).map_err(|_| "extension_failed")
         });
     let _ = fs::remove_dir_all(&part);
     done
@@ -326,7 +327,7 @@ pub fn download(id: &str, engine: &str, language: &str) -> Result<Pending, &'sta
 pub fn accept(p: &Pending) -> Option<PathBuf> {
     delete(&p.id);
     let to = folder(&p.id);
-    fs::rename(root().join(format!("{}.new", p.id)), &to).ok().map(|_| to)
+    fs::rename(root().join(format!("{}.new", p.id)), &to).inspect_err(|e| println!("  RENAME {e:?}")).ok().map(|_| to)
 }
 pub fn refuse(p: &Pending) {
     let _ = fs::remove_dir_all(root().join(format!("{}.new", p.id)));
