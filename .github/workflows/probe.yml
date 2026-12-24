@@ -16,7 +16,7 @@ jobs:
       - shell: pwsh
         run: |
           mkdir shots | Out-Null
-          foreach ($m in 'with','without','pref','flag') { ./probe/tray.ps1 $m }
+          foreach ($m in 'with') { ./probe/tray.ps1 $m }
       - if: always()
         uses: actions/upload-artifact@v7
         with:

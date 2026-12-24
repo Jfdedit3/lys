@@ -26,6 +26,19 @@ Write-Host "ENG $mode extension loaded: $([bool]($ex -match 'Essai|prof-'))"
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height
 [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\shots\$mode.png")
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -Namespace M -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,int d,UIntPtr e);' -ErrorAction SilentlyContinue
+function Shot($n) { $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\shots\$mode-$n.png") }
+$A = [System.Windows.Automation.AutomationElement]
+$c = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty,'Extensions'
+$x = $A::RootElement.FindFirst('Descendants',$c)
+if ($x) { $q = $x.Current.BoundingRectangle; [M.U]::SetCursorPos([int]($q.X+$q.Width/2),[int]($q.Y+$q.Height/2)); Start-Sleep 1
+  [M.U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [M.U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep 2; Shot 'menu'
+  [M.U]::SetCursorPos([int]($q.X-20),[int]($q.Y+250)); Start-Sleep 1
+  1..30 | % { [M.U]::mouse_event(0x800,0,0,-120,[UIntPtr]::Zero); Start-Sleep -m 40 }; Start-Sleep 1; Shot 'scrolled'
+  Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } else { Write-Host "ENG $mode no button" }
+Start-Sleep 1
+Write-Host "ENG $mode closed: $($p.Refresh(); $p.CloseMainWindow())"
+Start-Sleep 9
+Write-Host "ENG $mode Lys gone: $($p.HasExited) view processes after: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-Start-Sleep 6
-Write-Host "ENG $mode view processes after: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"

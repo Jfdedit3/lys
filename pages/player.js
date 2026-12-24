@@ -11,7 +11,10 @@
   const SPEEDS=[.25,.5,.75,1,1.25,1.5,1.75,2,2.5,3];
   const sheet=text=>{const s=new CSSStyleSheet;s.replaceSync(text);return s};
   // Sites often set the size of their video all the time, hence the `!important`.
-  const over=sheet(`video[${MARK}]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
+  // The video under a picture of Anime4K, which must not go to the screen as well: two full pictures, one over the other,
+  // hold up the whole screen with some cards.
+  const DRAWN='data-lys-drawn',DRAW=`video[${DRAWN}][${DRAWN}]{opacity:0!important}`;
+  const over=sheet(`${DRAW}video[${MARK}]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
     min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
     border:0!important;outline:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;
     clip-path:none!important;filter:none!important;object-fit:contain!important;background:#000!important;
@@ -31,7 +34,7 @@
   // The player in the place of the one of the site: what that one draws is hidden, but the subtitles.
   const PLACE='data-lys-place',VEILED='data-lys-veiled';
   const CAPTIONS='.ytp-caption-window-container,.jw-captions,.vjs-text-track-display,.plyr__captions,.shaka-text-container,.vds-captions,.art-subtitle,.dplayer-subtitle,.fp-captions,.mejs__captions-layer,.libassjs-text';
-  const instead=sheet(`[${PLACE}=static]{position:relative!important}
+  const instead=sheet(`${DRAW}[${PLACE}=static]{position:relative!important}
     [${PLACE}] *,[${VEILED}],[${VEILED}] *{visibility:hidden!important}
     [${PLACE}] lys-player,[${PLACE}] video[${PLACE}],[${PLACE}] :is(${CAPTIONS}),[${PLACE}] :is(${CAPTIONS}) *{visibility:visible!important}`);
   const look=sheet(`:host(:not([placed])){all:initial!important}:host([placed]){all:initial}
@@ -61,7 +64,10 @@
     .subtitles span{padding:2px 10px;background:#000b;box-decoration-break:clone;-webkit-box-decoration-break:clone}.player:not(.idle) .subtitles{bottom:92px}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
-    canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none}canvas.off{visibility:hidden}
+    canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none;animation:draw 1s linear infinite}canvas.off{visibility:hidden;animation:none}
+    /* Never quite opaque, or the engine hands the canvas to the screen on its own, at the pace of the film: the mouse then
+       moves at that pace too, or stops. */
+    @keyframes draw{from{opacity:.999}to{opacity:.998}}
     .row [aria-pressed=true]{background:#ffffff33}
     .inline{position:absolute}.inline .top,.inline .bottom{padding:8px 12px}.inline .menu{bottom:52px;right:12px;max-height:calc(100% - 60px)}
     @container(max-width:500px){.anime{display:none}}
@@ -114,7 +120,7 @@
       told=null;watch();
       // Once, and only for the main video of a page: in a feed it would never stop.
       if(replacing){if(v!==shown)take(v)}
-      else if(!offeredOnce&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
+      else if(!offeredOnce&&!isPreview(v)&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
     };
     v.addEventListener('playing',seen);
     if(!v.paused)seen();
@@ -141,9 +147,19 @@
   const WISH='lys-player-wish',ON='lys-player-on',OFF='lys-player-off',left=new WeakMap;
   let replacing=false,asked=false;
   const wish=()=>{asked=true;if(self===top)self.chrome?.webview?.postMessage('nav-replace');else parent.postMessage(WISH,'*')};
+  // A preview over a title, or the trailer behind the first one of a page: short, and without what a player has. Taken
+  // later if the user turns its sound on and it has a bar.
+  const isPreview=v=>{
+    if(v.closest('a[href],[role=link]'))return true;
+    if(!(v.duration<300)||v.controls)return false;
+    if(v.muted||!v.volume)return true;
+    if(v.closest(PLAYERS)||self!==top&&area(v)>innerWidth*innerHeight*.6)return false;
+    const r=v.getBoundingClientRect(),bar=e=>{const x=e.getBoundingClientRect();return x.width>r.width*.4&&x.left>=r.left-20&&x.right<=r.right+20&&x.top>=r.top&&x.bottom<=r.bottom+80};
+    return !around(v,'[role=slider],input[type=range],[class*=seek i],[class*=progress i],[class*=scrub i]',bar).length;
+  };
   const canReplace=v=>{
     const r=v.getBoundingClientRect();
-    return usable(v)&&!isPicture(v)&&r.width>=300&&r.height>=160&&isShown(v)&&(!v.paused||v.currentTime>0)&&(left.get(v)||0)<4;
+    return usable(v)&&!isPicture(v)&&(v===shown||!isPreview(v))&&r.width>=300&&r.height>=160&&isShown(v)&&(!v.paused||v.currentTime>0)&&(left.get(v)||0)<4;
   };
   const take=(v=videos().filter(canReplace)[0])=>{
     if(!v||v===shown||!canReplace(v)||shown&&(!isInline||!shown.paused&&!shown.ended&&isShown(shown))||document.fullscreenElement&&!document.fullscreenElement.contains(v))return;
@@ -391,7 +407,7 @@
     const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
     let over=false,frame=0,busy=0,missed=false,width=0,height=0,textures=[],draw=null,card=null,errors=0,last=performance.now(),seen=0,late=0,since=0,poor=0;
     const stop=new AbortController,on=(name,f)=>v.addEventListener(name,f,{signal:stop.signal});
-    const veil=()=>canvas.classList.add('off');
+    const cover=on=>{canvas.classList.toggle('off',!on);v.toggleAttribute(DRAWN,on)},veil=()=>cover(false);
     veil();
     const end=()=>{
       if(over)return;
@@ -490,7 +506,7 @@
         device.queue.onSubmittedWorkDone().then(()=>{
           busy--;
           if(over||v.seeking)return;
-          canvas.classList.remove('off');
+          cover(true);
           // Once paused, no other picture comes to replace a late one.
           if(missed&&v.paused)step();
         },()=>quit());
