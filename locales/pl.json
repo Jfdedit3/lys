@@ -497,6 +497,7 @@
   "news_protected_text": "Na stronach, które chronią swoje filmy, jak Prime Video, Anime4K dawał czarny obraz. Teraz Lys zostawia film bez zmian i o tym informuje.",
   "news_controls_text": "Komunikat Anime4K pojawia się tylko po jego naciśnięciu. Przycisk dźwięku przywraca poprzednią głośność, a pasek postępu już się nie zacina.",
   "news_card_text": "Anime4K nie uznaje już błędnie karty graficznej za zbyt wolną: liczy obrazy, które naprawdę rysuje, i wymaga od niej mniej obliczeń.",
+  "news_mouse_text": "Z Anime4K mysz nie zacina się już na pełnym ekranie: karta graficzna zostawia czas na resztę ekranu, a obraz nie jest obliczany w większym rozmiarze, niż jest wyświetlany.",
   "news_anime_text": "Przycisk Anime4K w odtwarzaczu wyostrza anime, nawet do dwukrotnej rozdzielczości. Używa karty graficznej, a niektóre strony chronią swoje filmy.",
   "play_pause": "Odtwórz lub wstrzymaj inną kartę",
   "previous_space": "Poprzednia przestrzeń",

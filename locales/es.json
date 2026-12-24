@@ -497,6 +497,7 @@
   "news_protected_text": "En los sitios que protegen sus vídeos, como Prime Video, Anime4K dejaba la imagen en negro. Ahora Lys deja el vídeo tal cual y te avisa.",
   "news_controls_text": "El mensaje de Anime4K solo aparece cuando lo pulsas. El botón de sonido recupera el volumen anterior y la barra de progreso ya no se queda bloqueada.",
   "news_card_text": "Anime4K ya no dice por error que la tarjeta gráfica es demasiado lenta: cuenta las imágenes que dibuja de verdad y le pide menos cálculos.",
+  "news_mouse_text": "Con Anime4K, el ratón ya no se congela en pantalla completa: la tarjeta gráfica reserva tiempo para el resto de la pantalla y la imagen no se calcula más grande de lo que se muestra.",
   "news_anime_text": "El botón Anime4K del reproductor hace el anime más nítido, hasta el doble de resolución. Usa la tarjeta gráfica, y algunos sitios protegen sus vídeos.",
   "play_pause": "Reproducir o pausar la otra pestaña",
   "previous_space": "Espacio anterior",

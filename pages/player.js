@@ -368,6 +368,11 @@
     }
   });
   let gpu=null,cardName='';
+  // The programs of a mode once they are ready for the card, and its textures for a moment after the player closes: it opens
+  // again right away to fill the screen, and making them anew would hold up all that shows.
+  const ready=new WeakMap;
+  let kept=null;
+  const drop=()=>{if(!kept)return;clearTimeout(kept.timer);for(const t of kept.textures)t.destroy();kept=null};
   const getGpu=()=>gpu||=(async()=>{
     const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
     if(!adapter)throw Error('no adapter');
@@ -384,7 +389,7 @@
   // `fail` gets `slow`, `protected`, or nothing when this video cannot be read: a site may forbid it.
   const animate=(v,graph,canvas,fail)=>{
     const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
-    let over=false,frame=0,busy=0,missed=false,width=0,height=0,textures=[],draw=null,errors=0,last=performance.now(),seen=0,late=0,since=0,poor=0;
+    let over=false,frame=0,busy=0,missed=false,width=0,height=0,textures=[],draw=null,card=null,errors=0,last=performance.now(),seen=0,late=0,since=0,poor=0;
     const stop=new AbortController,on=(name,f)=>v.addEventListener(name,f,{signal:stop.signal});
     const veil=()=>canvas.classList.add('off');
     veil();
@@ -392,25 +397,31 @@
       if(over)return;
       over=true;stop.abort();veil();
       v.cancelVideoFrameCallback(frame);
-      for(const t of textures)t.destroy();
+      drop();
+      if(textures.length)kept={textures,graph,width,height,device:card,timer:setTimeout(drop,3000)};
       textures=[];
       try{canvas.getContext('webgpu')?.unconfigure()}catch{}
     };
     const quit=why=>{if(!over){end();fail(why)}};
     (async()=>{
-      const device=await getGpu();
+      const device=card=await getGpu();
       if(over)return;
       device.lost.then(()=>quit());
       device.addEventListener('uncapturederror',()=>quit(),{signal:stop.signal});
-      const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
-      const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
-      const pipelines=await Promise.all(graph.passes.map(p=>{
-        const x=graph.programs[p.program];
-        return x.compute?device.createComputePipelineAsync({layout:layoutOf(p),compute:{module:module(x.compute[0]),entryPoint:x.compute[1]}})
-          :device.createRenderPipelineAsync({layout:layoutOf(p),vertex:{module:module(x.vertex[0]),entryPoint:x.vertex[1]},fragment:{module:module(x.fragment[0]),entryPoint:x.fragment[1],targets:[{format:x.format}]}});
-      }));
-      const format=navigator.gpu.getPreferredCanvasFormat(),show=module(SHOW),sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
-      const shower=await device.createRenderPipelineAsync({layout:'auto',vertex:{module:show,entryPoint:'v'},fragment:{module:show,entryPoint:'f',targets:[{format}]}});
+      const prepare=async()=>{
+        const module=code=>device.createShaderModule({code}),layouts=graph.layouts.map(entries=>device.createBindGroupLayout({entries}));
+        const layoutOf=p=>device.createPipelineLayout({bindGroupLayouts:[layouts[p.layout]]});
+        const pipelines=await Promise.all(graph.passes.map(p=>{
+          const x=graph.programs[p.program];
+          return x.compute?device.createComputePipelineAsync({layout:layoutOf(p),compute:{module:module(x.compute[0]),entryPoint:x.compute[1]}})
+            :device.createRenderPipelineAsync({layout:layoutOf(p),vertex:{module:module(x.vertex[0]),entryPoint:x.vertex[1]},fragment:{module:module(x.fragment[0]),entryPoint:x.fragment[1],targets:[{format:x.format}]}});
+        }));
+        const format=navigator.gpu.getPreferredCanvasFormat(),show=module(SHOW),sampler=device.createSampler({magFilter:'linear',minFilter:'linear'});
+        const shower=await device.createRenderPipelineAsync({layout:'auto',vertex:{module:show,entryPoint:'v'},fragment:{module:show,entryPoint:'f',targets:[{format}]}});
+        return {device,layouts,pipelines,format,sampler,shower};
+      };
+      if(ready.get(graph)?.device!==device){const x=prepare();x.device=device;x.catch(()=>ready.delete(graph));ready.set(graph,x)}
+      const {layouts,pipelines,format,sampler,shower}=await ready.get(graph);
       if(over)return;
       const context=canvas.getContext('webgpu');
       context.configure({device,format,alphaMode:'opaque'});
@@ -420,18 +431,25 @@
         for(const t of textures)t.destroy();
         [width,height]=[v.videoWidth,v.videoHeight];
         // The picture of the video is copied to the first one.
-        textures=graph.textures.map(([scale,format,usage],i)=>device.createTexture({size:[width*scale,height*scale],format,usage:i?usage:usage|GPUTextureUsage.COPY_DST}));
+        if(kept?.graph===graph&&kept.device===device&&kept.width===width&&kept.height===height){textures=kept.textures;clearTimeout(kept.timer);kept=null}
+        else textures=graph.textures.map(([scale,format,usage],i)=>device.createTexture({size:[width*scale,height*scale],format,usage:i?usage:usage|GPUTextureUsage.COPY_DST}));
         const views=textures.map(t=>t.createView());
         const groups=graph.passes.map(p=>device.createBindGroup({layout:layouts[p.layout],entries:p.group.map(([binding,i])=>({binding,resource:i<0?sampler:views[i]}))}));
         const showing=device.createBindGroup({layout:shower.getBindGroupLayout(0),entries:[{binding:0,resource:sampler},{binding:1,resource:views[graph.output]}]});
-        canvas.width=textures[graph.output].width;canvas.height=textures[graph.output].height;
         draw=()=>{
           // Through a canvas: straight from the video, the colors of some change, and some cards refuse it.
           if(between.canvas.width!==width||between.canvas.height!==height){between.canvas.width=width;between.canvas.height=height}
           between.drawImage(v,0,0,width,height);
           device.queue.copyExternalImageToTexture({source:between.canvas},{texture:textures[0]},[width,height]);
-          const encoder=device.createCommandEncoder();
+          // Not larger than it shows: a picture of 4K weighs on the whole screen.
+          const full=textures[graph.output],fits=/cover|fill|none/.test(canvas.style.objectFit)?Math.max:Math.min;
+          const part=Math.min(1,canvas.clientWidth?fits(canvas.clientWidth/full.width,canvas.clientHeight/full.height)*devicePixelRatio:1);
+          const w=Math.ceil(full.width*part),h=Math.ceil(full.height*part);
+          if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+          let encoder=device.createCommandEncoder();
           graph.passes.forEach((p,i)=>{
+            // In small parts, between which the card can draw the rest of the screen, as the mouse.
+            if(i&&i%4===0){device.queue.submit([encoder.finish()]);encoder=device.createCommandEncoder()}
             const pass=p.target===undefined?encoder.beginComputePass():encoder.beginRenderPass(color(views[p.target]));
             pass.setPipeline(pipelines[i]);pass.setBindGroup(0,groups[i]);
             if(p.target===undefined)pass.dispatchWorkgroups(Math.ceil(width*p.scale/8),Math.ceil(height*p.scale/8));else pass.draw(6);
@@ -460,7 +478,7 @@
           seen=late=0;since=last;
         }
         seen++;
-        if(busy>2){missed=true;late++;return}
+        if(busy>1){missed=true;late++;return}
         try{
           if(v.videoWidth!==width||v.videoHeight!==height)build();
           draw();errors=0;
