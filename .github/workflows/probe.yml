@@ -1,0 +1,29 @@
+name: Player probe
+on:
+  push:
+    branches: [claude/magical-fermi-pt8o4a]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --bin lys
+      - run: npm install --no-save --prefix probe playwright-core
+      - shell: pwsh
+        run: |
+          mkdir shots | Out-Null
+          Start-Process python -ArgumentList '-m','http.server','8199','--directory','probe' -WindowStyle Hidden
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          Start-Process target/debug/lys.exe -ArgumentList '--profile',"$env:RUNNER_TEMP\prof"
+          Start-Sleep 12
+          node probe/test.js
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots
+          path: shots/
