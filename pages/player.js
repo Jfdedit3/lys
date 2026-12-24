@@ -78,15 +78,38 @@
     for(const v of known)if(!v.isConnected&&v!==shown)known.delete(v);
     return [...known].filter(v=>usable(v)&&!isPicture(v)).sort((a,b)=>a.paused-b.paused||area(b)-area(a));
   };
-  const note=e=>{if(e instanceof HTMLVideoElement)known.add(e)};
+  const note=v=>{
+    if(!(v instanceof HTMLVideoElement)||known.has(v))return;
+    known.add(v);
+    let first=true;
+    const seen=()=>{
+      const r=place(v);
+      if(!T.offer||!usable(v)||isPicture(v)||r.right-r.left<200||r.bottom-r.top<110)return;
+      tellLys();
+      if(first&&!shown&&!document.fullscreenElement)show(v,6000);
+      first=false;
+    };
+    v.addEventListener('playing',seen);
+    if(!v.paused)seen();
+  };
   for(const name of ['play','playing'])addEventListener(name,e=>note(e.composedPath()[0]),true);
+  // Lys shows a button in its address bar. Only the page can talk to Lys, so each frame tells the one around it.
+  const SEEN='lys-player-seen',leads=new Set;
+  const tellLys=()=>{if(self===top)self.chrome?.webview?.postMessage('nav-video');else parent.postMessage(SEEN,'*')};
+  addEventListener('message',e=>{
+    if(e.data!==SEEN||!e.source||e.source===self)return;
+    e.stopImmediatePropagation();
+    leads.delete(e.source);leads.add(e.source);
+    if(T.offer)tellLys();
+  });
+  addEventListener('pageshow',e=>{if(e.persisted&&(videos().length||leads.size)&&T.offer)tellLys()});
   const play=proto.play;
   proto.play=new Proxy(play,{apply(f,v,args){note(v);return Reflect.apply(f,v,args)}});
 
   // The button that shows over a video while the mouse is on it.
   let offer=null,offered=null,shown=null,timer=0;
   const hide=()=>{clearTimeout(timer);offer?.host.remove();offered=null};
-  const show=v=>{
+  const show=(v,time=2500)=>{
     if(!offer){
       offer=box();
       offer.button=key('video',T.video_player,()=>{const v=offered;hide();if(v)open(v)},'offer');
@@ -98,13 +121,13 @@
     offer.button.style.top=r.top+10+'px';
     if(offered!==v||!offer.host.isConnected){offered=v;document.documentElement.append(offer.host)}
     clearTimeout(timer);
-    timer=setTimeout(hide,2500);
+    timer=setTimeout(hide,time);
   };
   let last=0;
   addEventListener('pointermove',e=>{
     if(!T.offer||!e.isTrusted||e.pointerType==='touch'||shown||!known.size||e.timeStamp-last<80)return;
     last=e.timeStamp;
-    const on=v=>{const r=place(v);return !v.paused&&r.right-r.left>=300&&r.bottom-r.top>=160&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom};
+    const on=v=>{const r=place(v);return (!v.paused||v.currentTime>0)&&r.right-r.left>=300&&r.bottom-r.top>=160&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom};
     const v=document.fullscreenElement?null:videos().find(on);
     if(v)show(v);else if(offered)hide();
   },{capture:true,passive:true});
@@ -119,7 +142,7 @@
   };
   let close=()=>{};
   const open=v=>{
-    close();
+    close();hide();
     const root=v.getRootNode();
     if(!('adoptedStyleSheets' in root))return false;
     // A page of its own holds the keyboard until the player closes, even if the video changes.
@@ -242,11 +265,14 @@
     return !!v&&open(v);
   };
   const pressFrames=async()=>{
-    const frames=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
+    // The frames that told of a video come first, the last one before the others.
+    const large=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
+    const frames=new Set([...[...leads].reverse(),...large.map(f=>f.contentWindow)]);
     for(const f of frames){
+      if(f.closed){leads.delete(f);continue}
       const {port1,port2}=new MessageChannel;
-      const answer=new Promise(r=>{port1.onmessage=e=>r(e.data===true);setTimeout(r,700,false)});
-      f.contentWindow.postMessage(ASK,'*',[port2]);
+      const answer=new Promise(r=>{port1.onmessage=e=>r(e.data===true);setTimeout(r,leads.has(f)?3000:700,false)});
+      f.postMessage(ASK,'*',[port2]);
       if(await answer)return true;
     }
     return false;

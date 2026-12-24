@@ -300,6 +300,8 @@ pub enum Event {
     /// What one frame of the page uses: the camera, the microphone, and so on.
     MediaChanged(u64, u32, u8),
     PlayerChanged(u64, Option<Player>),
+    /// A video that the player can show has started, in the page or in its frames.
+    VideoSeen(u64),
     InputStarted(u64),
     /// Memory and processor time of each process.
     Measured(Vec<crate::usage::Process>),
@@ -518,6 +520,7 @@ impl Event {
             | Event::LinkCleaned(id, _)
             | Event::ElementPicked(id, _)
             | Event::PlayerChanged(id, _)
+            | Event::VideoSeen(id)
             | Event::DownloadAsked(id, _)
             | Event::DownloadRefused(id)
             | Event::DownloadStarted(id, _)
@@ -603,6 +606,8 @@ pub enum Zone {
     Zoom,
     /// Shows the video of the page over the other windows.
     Float,
+    /// Opens the player of Lys on the video of the page.
+    Video,
     Shield,
     Star,
     /// Adds the extension shown by the Chrome Web Store.
@@ -711,6 +716,8 @@ pub struct Tab {
     audio: bool,
     muted: bool,
     player: Option<Player>,
+    /// The page has a video for the player of Lys.
+    has_video: bool,
     /// Last time it started to play.
     played: Option<Instant>,
     /// Camera and microphone used by the page and its frames.
@@ -772,6 +779,7 @@ impl Tab {
             last_used: Instant::now(),
             audio: false,
             player: None,
+            has_video: false,
             played: None,
             muted: false,
             media: vec![],
@@ -853,6 +861,7 @@ impl Tab {
         (self.creating, self.audio, self.muted, self.has_input, self.loading) = (false, false, false, false, false);
         self.media.clear();
         self.player = None;
+        self.has_video = false;
         self.requests.clear();
         self.insecure = None;
         self.zoom = 1.0;
@@ -1533,6 +1542,7 @@ impl App {
                     (o.blocked, o.picking) = (0, false);
                     o.media.clear();
                     o.player = None;
+                    o.has_video = false;
                     o.requests.clear();
                 }
                 if let Some(x) = &mut self.translator {
@@ -1629,6 +1639,13 @@ impl App {
                 }
             }
             Event::PlayerChanged(id, player) => self.player_changed(id, player),
+            Event::VideoSeen(id) => {
+                if let Some(o) = self.tab_mut(id) {
+                    o.has_video = true;
+                }
+                self.layout();
+                self.invalidate();
+            }
             Event::LoginFocused(id) => self.login_focused(id),
             Event::LoginSent(id, user, password) => self.login_sent(id, user, password),
             Event::SignedIn(id) => self.signed_in(id),

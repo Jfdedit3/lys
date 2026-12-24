@@ -468,6 +468,13 @@ impl App {
             left -= 34.0;
             v.push((Zone::Logins, r(left, y + 2.0, 32.0, 32.0)));
         }
+        if self.active_tab().is_some_and(|o| o.has_video) {
+            // The name shows where there is room, as few would guess what the icon alone does.
+            let name = self.d.measure(&t("video_player"), &self.d.small) + 40.0;
+            let size = if width > 460.0 { name } else { 32.0 };
+            left -= size + 2.0;
+            v.push((Zone::Video, r(left, y + 4.0, size, 28.0)));
+        }
         if self.extension_on_sale().is_some() {
             let label = self.d.measure(&self.install_label(), &self.d.small) + 24.0;
             let place = if narrow {
@@ -1181,7 +1188,10 @@ impl App {
                     // The text stops before the first button.
                     let inside = |z: &&(Zone, R)| {
                         z.1.top < a.bottom
-                            && matches!(z.0, Zone::Shield | Zone::Logins | Zone::Install | Zone::Zoom | Zone::Float)
+                            && matches!(
+                                z.0,
+                                Zone::Shield | Zone::Logins | Zone::Install | Zone::Zoom | Zone::Float | Zone::Video
+                            )
                     };
                     let end = zones.iter().filter(inside).map(|z| a.right - z.1.left + 6.0).fold(10.0, f32::max);
                     let x = site.map_or(a.left + inset + 36.0, |s| s.right + 6.0);
@@ -1236,6 +1246,13 @@ impl App {
                 Zone::OpenInMain => {
                     tl.fill(a, 6.0, mix(c.surface, c.raised, hover));
                     tl.text(&t("open_in_main"), r(a.left + 12.0, a.top, width, 28.0), &d.small, c.ink);
+                }
+                Zone::Video => {
+                    tl.fill(a, 6.0, mix(c.base, c.surface, hover));
+                    tl.text(tools::VIDEO_GLYPH, r(a.left, a.top, 32.0, 28.0), &d.icon, c.ink);
+                    if width > 32.0 {
+                        tl.text(&t("video_player"), r(a.left + 30.0, a.top, width - 30.0, 28.0), &d.small, c.ink);
+                    }
                 }
                 Zone::Install => {
                     tl.fill(a, 6.0, mix(c.base, c.surface, hover));

@@ -1,0 +1,3 @@
+<!doctype html><title>PLAYERTEST</title><body style="margin:0"><video id=v src=a.webm width=600 height=338 muted autoplay></video>
+<script>let at=null;addEventListener('pointermove',e=>at=[e.screenX-e.clientX,e.screenY-e.clientY,devicePixelRatio],true);
+setInterval(()=>fetch('/state',{method:'POST',body:JSON.stringify({script:!!document[Symbol.for('lys-player')],button:document.querySelectorAll('lys-player').length,open:v.hasAttribute('data-lys-player'),playing:!v.paused,wide:v.getBoundingClientRect().width===innerWidth,at,title:document.hasFocus()})}),150)</script>
