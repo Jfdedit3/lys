@@ -41,16 +41,29 @@ const pages = {
   // Another site that does not let its video be read.
   protectedVideo: video(),
   controls: video(),
+  noLanguage: video(),
   fastCard: video(),
   slowCard: video(),
   forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
-  hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
+  // The player of Netflix, with a trailer beside the film.
+  netflix: `<script>made=[];spoken=[{trackId:'a',displayName:'English'},{trackId:'b',displayName:'Français'}];
+    written=[{trackId:'n',displayName:'Off',isNoneTrack:true},{trackId:'s',displayName:'Français (CC)'}];now=[spoken[0],written[0]];
+    film={getAudioTrackList:()=>spoken,getAudioTrack:()=>now[0],setAudioTrack:x=>now[0]=x,getTimedTextTrackList:()=>written,getTimedTextTrack:()=>now[1],setTimedTextTrack:x=>now[1]=x,seek:x=>made.push(x)};
+    netflix={appContext:{state:{playerApp:{getAPI:()=>({videoPlayer:{getAllPlayerSessionIds:()=>['motion-1','watch-2'],getVideoPlayerBySessionId:x=>x==='watch-2'?film:{}}})}}}}</script>${video()}`,
+  // Only a menu of its own, which its button makes and takes away, as on Prime Video.
+  ownMenu: `<div style="position:relative;width:800px;height:450px">${video()}<button aria-label="Mute audio" style="position:absolute;bottom:0;left:0" onclick="clicks=9">x</button>
+    <button id=b aria-label="Subtitles and audio" style="position:absolute;top:0;right:0">x</button></div><script>clicks=0;kept={audio:'English',subtitle:'Off'};
+    b.onclick=()=>{clicks++;if(self.m?.isConnected)return m.remove();m=document.createElement('div');m.className='subtitleandaudio-menu';m.style='position:absolute;top:30px;right:0';
+      for(const [k,l] of [['subtitle',['Off','Deutsch']],['audio',['English','Français [description audio]']]])for(const x of l){
+        const e=document.createElement('label'),i=document.createElement('input');i.type='radio';i.name=k;i.checked=kept[k]===x;i.onchange=()=>kept[k]=x;e.append(i,x);m.append(e)}
+      b.after(m)}</script>`,
+  hls: `<script>class Stream{audioTracks=[{name:'English',lang:'en'},{lang:'fr'}];audioTrack=0;levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
 };
 const server = http.createServer((q, r) => {
   const name = q.url.slice(1);
   if (name !== 'video.webm') {
-    r.setHeader('content-type', 'text/html');
+    r.setHeader('content-type', 'text/html;charset=utf-8');
     return r.end('<!doctype html>' + (pages[name] ?? '').replace('PORT', server.address().port));
   }
   const data = fs.readFileSync(path.join(__dirname, name)), range = /bytes=(\d+)-(\d*)/.exec(q.headers.range ?? '');
@@ -422,6 +435,40 @@ const tests = {
     await is('choices of quality', () => [...document.querySelector('lys-player').shadowRoot.querySelectorAll('.menu button')].slice(1).map(x => x.textContent).join() === '720p,360p');
     await p.locator('lys-player .menu button', { hasText: '720p' }).click();
     await is('the stream changes', () => h.loadLevel === 1);
+    await p.keyboard.press('c');
+    await p.locator('lys-player .menu button').nth(1).click();
+    await is('so does its language', () => h.audioTrack === 1);
+  },
+  async netflix(p, is) {
+    await p.press();
+    await p.keyboard.press('c');
+    await is('languages and subtitles', () => [...document.querySelector('lys-player').shadowRoot.querySelectorAll('.menu>*')].map(x => x.textContent).join() === 'Audio language,English,Français,Subtitles,None,Français (CC)');
+    await p.locator('lys-player .menu button', { hasText: /^Français$/ }).click();
+    await is('the sound changes', () => now[0] === spoken[1]);
+    await p.keyboard.press('c');
+    await p.locator('lys-player .menu button', { hasText: '(CC)' }).click();
+    await is('and the subtitles', () => now[1] === written[1]);
+    await p.keyboard.press('c');
+    await p.locator('lys-player .menu button', { hasText: 'None' }).click();
+    await is('which go away', () => now[1] === written[0]);
+    await p.evaluate(() => { v.pause(); v.currentTime = 1; });
+    await p.keyboard.press('ArrowRight');
+    await is('its own player moves the film', () => made.length === 1 && made[0] >= 1000 && Math.abs(v.currentTime - 1) < .1);
+  },
+  async ownMenu(p, is) {
+    await p.press();
+    await p.keyboard.press('c');
+    await is('the menu of the site is read', () => [...document.querySelector('lys-player').shadowRoot.querySelectorAll('.menu>*')].map(x => x.textContent).join() === 'Audio language,English,Français [description audio],Subtitles,Off,Deutsch');
+    await is('and closed', () => !m.isConnected && clicks === 2);
+    await p.locator('lys-player .menu button', { hasText: 'Français' }).click();
+    await is('a choice is given to the site', () => kept.audio.startsWith('Français') && kept.subtitle === 'Off' && !m.isConnected);
+    await p.keyboard.press('c');
+    await is('and shows', () => document.querySelector('lys-player').shadowRoot.querySelector('.menu [aria-checked=true]')?.textContent.startsWith('Français'));
+  },
+  async noLanguage(p, is) {
+    await p.press();
+    await p.keyboard.press('c');
+    await is('says that there is no other language', () => document.querySelector('lys-player').shadowRoot.querySelector('.said').textContent === 'This site offers no other language');
   },
 };
 (async () => {

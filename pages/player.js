@@ -33,7 +33,7 @@
     z-index:2147483647!important;pointer-events:auto!important;transition:none!important}`);
   // The player in the place of the one of the site: what that one draws is hidden, but the subtitles.
   const PLACE='data-lys-place',VEILED='data-lys-veiled';
-  const CAPTIONS='.ytp-caption-window-container,.jw-captions,.vjs-text-track-display,.plyr__captions,.shaka-text-container,.vds-captions,.art-subtitle,.dplayer-subtitle,.fp-captions,.mejs__captions-layer,.libassjs-text';
+  const CAPTIONS='.ytp-caption-window-container,.jw-captions,.vjs-text-track-display,.plyr__captions,.shaka-text-container,.vds-captions,.art-subtitle,.dplayer-subtitle,.fp-captions,.mejs__captions-layer,.player-timedtext,.atvwebplayersdk-captions-overlay,.libassjs-text';
   const instead=sheet(`${DRAW}[${PLACE}=static]{position:relative!important}
     [${PLACE}] *,[${VEILED}],[${VEILED}] *{visibility:hidden!important}
     [${PLACE}] lys-player,[${PLACE}] video[${PLACE}],[${PLACE}] :is(${CAPTIONS}),[${PLACE}] :is(${CAPTIONS}) *{visibility:visible!important}`);
@@ -59,6 +59,7 @@
     input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--part),#ffffff4d var(--part))}
     input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
     .menu{position:absolute;right:18px;bottom:62px;display:flex;flex-direction:column;min-width:130px;max-height:calc(100% - 80px);overflow:auto;padding:6px;border-radius:12px;background:#1b181df2;box-shadow:0 4px 20px #000a}
+    .menu .group{flex:none;padding:8px 14px 4px;font-size:12px;opacity:.7}
     .menu button{flex:none;height:34px;padding:0 14px;justify-content:start}.menu [aria-checked=true]{background:#ffffff33}
     .subtitles{position:absolute;left:8%;right:8%;bottom:34px;text-align:center;font-size:clamp(16px,3.2cqw,40px);line-height:1.35;white-space:pre-line;pointer-events:none;transition:bottom .18s}
     .subtitles span{padding:2px 10px;background:#000b;box-decoration-break:clone;-webkit-box-decoration-break:clone}.player:not(.idle) .subtitles{bottom:92px}
@@ -78,7 +79,7 @@
     back:'M11 6v12l-8-6zM20 6v12l-8-6z',forward:'M4 6v12l8-6zM13 6v12l8-6z',
     sound:'M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7v-7z',muted:'M4 9v6h4l5 4V5L8 9zM15.5 9l1.2-1.2L19 10.1l2.3-2.3L22.5 9l-2.3 2.3 2.3 2.3-1.2 1.2L19 12.5l-2.3 2.3-1.2-1.2 2.3-2.3z',
     float:'M3 5h18v14H3zM5 7v10h14V7zM12 11h6v5h-6z',full:'M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z',
-    site:'M3 4h18v16H3zM5 9v9h14V9z',next:'M4 7h11v10H4zM17 9h2v10H7v-2h10z',close:'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
+    site:'M3 4h18v16H3zM5 9v9h14V9z',language:'M3 4h18v13H11l-5 4v-4H3zM5 6v9h14V6zM7 8h10v2H7zM7 11h7v2H7z',next:'M4 7h11v10H4zM17 9h2v10H7v-2h10z',close:'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z',
   };
   // Without innerHTML, which many sites forbid.
   const el=(name,attributes,...inside)=>{
@@ -234,7 +235,19 @@
     let H=self.Hls;
     followHls(H);
     Object.defineProperty(self,'Hls',{configurable:true,enumerable:true,get:()=>H,set:x=>{H=x;try{followHls(x)}catch{}}});
+    let S=self.shaka;
+    followShaka(S);
+    Object.defineProperty(self,'shaka',{configurable:true,enumerable:true,get:()=>{try{followShaka(S)}catch{}return S},set:x=>{S=x;try{followShaka(x)}catch{}}});
   }catch{}
+  // Shaka does not say it either.
+  const shakas=new WeakMap;
+  const followShaka=S=>{
+    const p=S?.Player?.prototype,attach=p?.attach;
+    if(typeof attach!=='function'||p[ONCE])return;
+    Object.defineProperty(p,ONCE,{value:true});
+    p.attach=function(v){if(v instanceof HTMLMediaElement)shakas.set(v,this);return Reflect.apply(attach,this,arguments)};
+  };
+  const ofShaka=v=>{try{return v.ui?.getControls?.()?.getPlayer?.()}catch{}};
   // A film is often cut above and below: 1920 by 800 is still called 1080p.
   const nameOf=(w,h)=>{
     if(!h)return '';
@@ -302,6 +315,166 @@
       q.list=[...best.values()].sort((a,b)=>parseInt(b.name)-parseInt(a.name)||0);
       return q;
     }
+  };
+
+  // Languages of the sound, and subtitles. As for the quality, the player of each site is asked in its own way. Each part
+  // holds the choices, the one in use, and how to change it. `null` stands for no subtitles.
+  const netflixOf=()=>{
+    const all=self.netflix?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer,ids=all?.getAllPlayerSessionIds?.()||[];
+    // The others are the trailers of the page.
+    const id=ids.find(x=>String(x).startsWith('watch'))??ids[0];
+    return id===undefined?null:all.getVideoPlayerBySessionId(id);
+  };
+  const LANGUAGES=[
+    ()=>{
+      const p=netflixOf(),line=x=>({id:x.trackId,name:x.displayName});
+      if(!p)return;
+      const spoken=p.getAudioTrackList?.()||[],written=p.getTimedTextTrackList?.()||[],now=p.getTimedTextTrack?.();
+      return {
+        sound:{list:spoken.map(line),now:p.getAudioTrack?.()?.trackId,set:id=>p.setAudioTrack(spoken.find(x=>x.trackId===id))},
+        words:{list:written.filter(x=>!x.isNoneTrack).map(line),now:!now||now.isNoneTrack?null:now.trackId,
+          set:id=>p.setTimedTextTrack(written.find(x=>id===null?x.isNoneTrack:x.trackId===id))},
+      };
+    },
+    v=>{
+      const p=v.closest('.html5-video-player');
+      if(typeof p?.getPlayerResponse!=='function')return;
+      const info=x=>x?.getLanguageInfo?.(),spoken=(p.getAvailableAudioTracks?.()||[]).filter(info);
+      const written=p.getPlayerResponse()?.captions?.playerCaptionsTracklistRenderer?.captionTracks||[],now=p.getOption?.('captions','track');
+      const used=written.find(x=>x.languageCode===now?.languageCode&&(x.kind||'')===(now.kind||''));
+      return {
+        sound:{list:spoken.map(x=>({id:info(x).id,name:info(x).name})),now:info(p.getAudioTrack?.())?.id,set:id=>p.setAudioTrack(spoken.find(x=>info(x).id===id))},
+        words:{list:written.map(x=>({id:x.vssId,name:x.name?.simpleText||x.name?.runs?.map(r=>r.text).join('')||x.languageCode})),now:used?.vssId??null,set:id=>{
+          const x=written.find(x=>x.vssId===id);
+          p.loadModule?.('captions');
+          p.setOption('captions','track',x?{languageCode:x.languageCode,kind:x.kind,vss_id:x.vssId}:{});
+        }},
+      };
+    },
+    v=>{
+      const h=streams.get(v),line=(x,i)=>({id:i,name:x.name||nameOfLanguage(x.lang)});
+      if(!h?.levels)return;
+      return {
+        sound:{list:(h.audioTracks||[]).map(line),now:h.audioTrack,set:i=>h.audioTrack=i},
+        words:{list:(h.subtitleTracks||[]).map(line),now:h.subtitleTrack>=0?h.subtitleTrack:null,set:i=>{h.subtitleDisplay=i!==null;h.subtitleTrack=i??-1}},
+      };
+    },
+    v=>{
+      const p=shakas.get(v)||ofShaka(v);
+      if(typeof p?.getVariantTracks!=='function')return;
+      const spoken=p.getVariantTracks(),written=p.getTextTracks?.()||[],used=written.find(x=>x.active);
+      const line=x=>({id:x.language,name:nameOfLanguage(x.language)});
+      return {
+        sound:{list:spoken.map(line),now:spoken.find(x=>x.active)?.language,set:id=>p.selectAudioLanguage(id)},
+        words:{list:written.map(x=>({id:x.id,name:x.label||nameOfLanguage(x.language)})),now:used&&p.isTextTrackVisible?.()!==false?used.id:null,
+          set:id=>{if(id!==null)p.selectTextTrack(written.find(x=>x.id===id));p.setTextTrackVisibility(id!==null)}},
+      };
+    },
+    v=>{
+      if(typeof self.jwplayer!=='function')return;
+      for(let i=0;i<8;i++){
+        const p=self.jwplayer(i);
+        if(typeof p?.getAudioTracks!=='function')return;
+        if(!p.getContainer?.()?.contains(v))continue;
+        // The first of the subtitles stands for none.
+        return {
+          sound:{list:(p.getAudioTracks()||[]).map((x,i)=>({id:i,name:x.name||nameOfLanguage(x.language)})),now:p.getCurrentAudioTrack(),set:i=>p.setCurrentAudioTrack(i)},
+          words:{list:(p.getCaptionsList()||[]).map((x,i)=>({id:i,name:x.label})).slice(1),now:p.getCurrentCaptions()||null,set:i=>p.setCurrentCaptions(i??0)},
+        };
+      }
+    },
+    // The tracks of video.js, or else those of the engine.
+    v=>{
+      const p=Object.values(self.videojs?.getPlayers?.()||{}).find(p=>p?.el?.()?.contains(v));
+      const spoken=[...p?.audioTracks?.()||v.audioTracks||[]],written=[...p?.textTracks?.()||v.textTracks].filter(x=>/^(subtitles|captions)$/.test(x.kind));
+      const line=(x,i)=>({id:i,name:x.label||nameOfLanguage(x.language)}),at=(all,f)=>{const i=all.findIndex(f);return i<0?null:i};
+      return {
+        sound:{list:spoken.map(line),now:at(spoken,x=>x.enabled),set:i=>{spoken[i].enabled=true;spoken.forEach((x,j)=>{if(j!==i)x.enabled=false})}},
+        words:{list:written.map(line),now:at(written,x=>x.mode==='showing'),set:i=>written.forEach((x,j)=>x.mode=j===i?'showing':'disabled')},
+      };
+    },
+  ];
+  const nameOfLanguage=code=>{
+    try{const s=new Intl.DisplayNames([document.documentElement.lang||navigator.language,navigator.language],{type:'language'}).of(code);return s[0].toUpperCase()+s.slice(1)}catch{return code||'?'}
+  };
+  // Other sites, such as Prime Video, only have their own menu: its lines are read, then pressed.
+  const SOUNDS=/audio|langu|sprache|idioma|lingua|język|язык|озвуч|لغة|音声|言語|오디오|언어|音频|语言|音轨/i;
+  const WORDS=/subtitle|caption|timed-?text|sous-titre|untertitel|subt[ií]t|sottotit|legenda|napis|субтитр|altyaz|ترجم|字幕|자막/i;
+  const deep=(names,root=document,found=[])=>{
+    for(const e of root.querySelectorAll('*')){if(e.localName==='lys-player')continue;if(e.matches(names))found.push(e);if(e.shadowRoot)deep(names,e.shadowRoot,found)}
+    return found;
+  };
+  const marks=e=>['id','name','class','aria-label','data-testid','data-uia','title'].map(x=>e.getAttribute(x)||'').join(' ');
+  // Over the video, or not drawn at all.
+  const isOver=(v,e)=>{
+    const a=v.getBoundingClientRect(),b=e.getBoundingClientRect();
+    return !b.width||b.right>a.left&&b.left<a.right&&b.bottom>a.top&&b.top<a.bottom+80;
+  };
+  const kindOf=e=>{
+    // The line itself only tells the language, but for the name of its group.
+    let text=e.getAttribute('name')||'';
+    for(let i=0;e&&i<8;i++){
+      const sound=SOUNDS.test(text),words=WORDS.test(text);
+      if(sound!==words)return sound?'sound':'words';
+      if(sound)return;
+      e=e.parentElement||e.getRootNode().host;
+      if(!e||e===document.body)return;
+      const head=e.querySelector(':scope>:is(h1,h2,h3,h4,h5,legend,header,[class*=title i],[class*=header i])');
+      text=marks(e)+' '+(head&&!head.querySelector('input,[role]')?head.textContent:'');
+    }
+  };
+  const linesOf=v=>{
+    const all={sound:[],words:[]};
+    for(const e of deep('input[type=radio],[role=radio],[role=menuitemradio]')){
+      const kind=isOver(v,e)&&kindOf(e);
+      if(!kind)continue;
+      const name=((e.labels?.[0]||e.closest('label')||e).textContent.trim()||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').slice(0,60);
+      if(name&&!all[kind].some(x=>x.name===name))all[kind].push({name,e,on:e.checked||e.getAttribute('aria-checked')==='true'});
+    }
+    return all;
+  };
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  // Opens the menu of the site if it has to, and closes it after. A button without a menu is pressed back.
+  const inMenu=async(v,use)=>{
+    const has=x=>x.sound.length||x.words.length;
+    let all=linesOf(v);
+    if(has(all))return use(all);
+    const fits=e=>{
+      const text=marks(e);
+      return (SOUNDS.test(text)||WORDS.test(text))&&!/mute|volume/i.test(text)&&!e.hasAttribute('aria-pressed')&&!e.hasAttribute('href')&&e.getBoundingClientRect().width>0&&isOver(v,e);
+    };
+    for(const e of deep('button,[role=button]').filter(fits).slice(0,3)){
+      e.click();
+      for(let i=0;i<8&&!has(all);i++){await wait(100);all=linesOf(v)}
+      const done=has(all)&&use(all);
+      if(done)await wait(100);
+      if(e.isConnected&&(!done||has(linesOf(v))))e.click();
+      if(done)return done;
+    }
+  };
+  const languagesOf=async v=>{
+    const found={};
+    for(const ask of LANGUAGES){
+      let x;
+      try{x=ask(v)}catch{}
+      for(const k of ['sound','words']){
+        const part=x?.[k];
+        if(found[k]||!part?.list.length)continue;
+        const names=new Set;
+        found[k]={...part,none:k==='words',list:part.list.filter(y=>y.name&&(y.id===part.now||!part.list.some(z=>z.id===part.now&&z.name===y.name))&&!names.has(y.name)&&names.add(y.name))};
+      }
+    }
+    if(found.sound)return found;
+    await inMenu(v,all=>{
+      for(const k of ['sound','words']){
+        if(found[k]||!all[k].length)continue;
+        const list=all[k].map(x=>({id:x.name,name:x.name}));
+        // It has a line of its own for no subtitles.
+        found[k]={list,none:false,now:all[k].find(x=>x.on)?.name,set:name=>inMenu(v,all=>{const x=all[k].find(x=>x.name===name);x?.e.click();return !!x}).then(ok=>{if(!ok)throw 0})};
+      }
+      return true;
+    });
+    return found;
   };
 
   // Subtitles that the site draws over its video, in the usual players. They are copied into this one.
@@ -561,7 +734,15 @@
     const mute=()=>{if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=loud}else v.muted=true};
     const isLive=()=>!Number.isFinite(v.duration);
     const toggle=()=>{if(v.paused)play.call(v).catch(()=>{});else v.pause()};
-    const jump=s=>{if(isLive())return;v.currentTime=Math.min(Math.max(v.currentTime+s,0),v.duration);say((s>0?'+':'−')+Math.abs(s)+' s')};
+    // Netflix stops with an error when its video is moved without its player.
+    let later=0,aim=null;
+    const goTo=s=>{
+      let p;
+      try{p=netflixOf()}catch{}
+      clearTimeout(later);
+      if(typeof p?.seek==='function'){aim=s;later=setTimeout(()=>{aim=null;p.seek(Math.round(s*1000))},150)}else v.currentTime=s;
+    };
+    const jump=s=>{if(isLive())return;goTo(Math.min(Math.max((aim??v.currentTime)+s,0),v.duration));say((s>0?'+':'−')+Math.abs(s)+' s')};
     const setVolume=x=>{v.volume=Math.min(Math.max(x,0),1);v.muted=!v.volume;say(Math.round(v.volume*100)+' %')};
     const setSpeed=step=>{
       const near=SPEEDS.reduce((a,b)=>Math.abs(b-v.playbackRate)<Math.abs(a-v.playbackRate)?b:a);
@@ -614,12 +795,13 @@
     const showMenu=(button,lines)=>{
       opener=button;
       menu.setAttribute('aria-label',button.title);
-      menu.replaceChildren(...lines.map(([name,on,use])=>el('button',{role:'menuitemradio','aria-checked':on,onclick:e=>{
+      // A line without a use is the title of those that follow.
+      menu.replaceChildren(...lines.map(([name,on,use])=>!use?el('div',{class:'group',role:'presentation'},name):el('button',{role:'menuitemradio','aria-checked':on,onclick:e=>{
         if(!e.isTrusted)return;
         menu.hidden=true;button.focus();use(name);
       }},name)));
       menu.hidden=false;
-      (menu.querySelector('[aria-checked=true]')||menu.firstChild).focus();
+      (menu.querySelector('[aria-checked=true]')||menu.querySelector('button')).focus();
     };
     const closes=button=>!menu.hidden&&((menu.hidden=true),opener===button);
     const choose=()=>{
@@ -628,6 +810,23 @@
       if(!q||q.list.length<2)return say(T.player_quality_only);
       const line=(name,id)=>[name,q.now===id,()=>{try{q.set(id);say(name)}catch{say(T.player_quality_only)}}];
       showMenu(quality,[...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id))]);
+    };
+    const language=key('language',T.player_language,()=>chooseLanguage());
+    language.setAttribute('aria-haspopup','menu');
+    let asking=false;
+    const chooseLanguage=async()=>{
+      if(asking||closes(language))return;
+      asking=true;
+      let all={};
+      try{all=await languagesOf(v)}catch{}
+      asking=false;
+      if(shown!==v||!player.isConnected)return;
+      const failed=()=>say(T.player_language_only,3000);
+      const part=(title,x)=>!x?.list.length||x.list.length+x.none<2?[]:[[title],...[...x.none?[{id:null,name:T.player_subtitles_off}]:[],...x.list].map(y=>
+        [y.name,x.now===y.id,async()=>{try{await x.set(y.id);say(y.name)}catch{failed()}}])];
+      const lines=[...part(T.player_language_sound,all.sound),...part(T.player_subtitles,all.words)];
+      if(!lines.length)return failed();
+      wake();showMenu(language,lines);
     };
     const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
     let canvas=null,stopAnime=()=>{},pressed=false;
@@ -657,14 +856,14 @@
     const nextKey=key('next',T.player_next_video,next);
     const seek=el('input',{type:'range',class:'seek',min:0,max:1000,step:1,'aria-label':T.player_position});
     const volume=el('input',{type:'range',class:'volume',min:0,max:100,step:1,'aria-label':T.player_volume});
-    on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
+    on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;goTo(seek.value/1000*v.duration);refresh()}});
     on(seek,'change',()=>dragging=false);
     // Brought back to where it was, the bar tells of no change.
     for(const name of ['pointerup','pointercancel','blur'])on(seek,name,()=>dragging=false);
     // One that is moved goes through every level on its way down.
     on(volume,'pointerdown',()=>{loud=v.volume||loud});
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,quality,nextKey];
+    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,language,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
     if(canFull())keys.push(key('full',T.full_screen,fill));
     const player=el('div',{class:inline?'player inline idle':'player',role:inline?'region':'dialog','aria-label':T.video_player,tabindex:-1},
@@ -812,11 +1011,11 @@
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
       const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:mute,f:fill,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
-        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime};
+        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime,c:chooseLanguage};
       if(!button)uses[' ']=toggle;
       if(!inline||uses[e.key.length===1?e.key.toLowerCase():e.key]||button||range)e.stopImmediatePropagation();
       if(!menu.hidden&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
-        const lines=[...menu.children],i=lines.indexOf(inside.activeElement)+(e.key==='ArrowDown'?1:-1);
+        const lines=[...menu.querySelectorAll('button')],i=lines.indexOf(inside.activeElement)+(e.key==='ArrowDown'?1:-1);
         e.preventDefault();lines.at(i%lines.length).focus();
         return wake();
       }
