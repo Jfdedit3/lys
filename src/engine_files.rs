@@ -1,6 +1,7 @@
 //! The files of the engine, which can only be changed while it is not running: what it reads when it starts,
 //! and what it leaves behind.
 use crate::store::{self, Settings};
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
     ffi::{CString, c_char, c_void},
@@ -97,18 +98,29 @@ pub fn wait_for_exit(longest: u64) -> bool {
     }
     true
 }
+fn local_state(file: &Path) -> Value {
+    let old = fs::read(file).ok().and_then(|v| serde_json::from_slice::<Value>(&v).ok());
+    old.filter(|o| o.is_object()).unwrap_or_else(|| json!({}))
+}
+/// An extension may ask to work in the background: the engine then stays after Lys, with an icon of Microsoft Edge
+/// near the clock.
+fn stays_behind(all: &Value) -> bool {
+    all["background_mode"]["enabled"] != json!(false)
+}
 /// Runs before the engine starts.
 pub fn prepare(s: &Settings) {
     let (last, now) = (engine_dir().join("options.txt"), state(s));
-    if fs::read_to_string(&last).unwrap_or(" ".into()) != now {
-        wait_for_exit(10);
-        let file = engine_dir().join("EBWebView/Local State");
+    let file = engine_dir().join("EBWebView/Local State");
+    let changed = fs::read_to_string(&last).unwrap_or(" ".into()) != now;
+    // An engine that is still there would write its own file again: the next start tries once more.
+    if changed || stays_behind(&local_state(&file)) && wait_for_exit(3) {
+        wait_for_exit(if changed { 10 } else { 0 });
         let _ = file.parent().map(fs::create_dir_all);
-        let old = fs::read(&file).ok().and_then(|v| serde_json::from_slice::<serde_json::Value>(&v).ok());
-        let mut all = old.filter(|o| o.is_object()).unwrap_or_else(|| serde_json::json!({}));
+        let mut all = local_state(&file);
+        all["background_mode"] = json!({ "enabled": false });
         all["dns_over_https"] = match dns(s) {
-            Some(url) => serde_json::json!({ "mode": "secure", "templates": url }),
-            None => serde_json::json!({}),
+            Some(url) => json!({ "mode": "secure", "templates": url }),
+            None => json!({}),
         };
         store::write_file(&file, all.to_string().as_bytes());
         store::write_file(&last, now.as_bytes());
@@ -219,6 +231,11 @@ mod tests {
         };
         assert!(d("quad9", "") && d("custom", "https://a.fr/dns"));
         assert!(!d("custom", "http://a.fr/dns") && !d("", "https://a.fr/dns"));
+    }
+    #[test]
+    fn sees_an_engine_that_would_stay() {
+        assert!(stays_behind(&json!({})) && stays_behind(&json!({ "background_mode": { "enabled": true } })));
+        assert!(!stays_behind(&json!({ "background_mode": { "enabled": false } })));
     }
     #[test]
     fn clears_only_what_was_chosen() {

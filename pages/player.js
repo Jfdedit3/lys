@@ -120,7 +120,7 @@
       told=null;watch();
       // Once, and only for the main video of a page: in a feed it would never stop.
       if(replacing){if(v!==shown)take(v)}
-      else if(!offeredOnce&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
+      else if(!offeredOnce&&!isPreview(v)&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
     };
     v.addEventListener('playing',seen);
     if(!v.paused)seen();
@@ -147,9 +147,19 @@
   const WISH='lys-player-wish',ON='lys-player-on',OFF='lys-player-off',left=new WeakMap;
   let replacing=false,asked=false;
   const wish=()=>{asked=true;if(self===top)self.chrome?.webview?.postMessage('nav-replace');else parent.postMessage(WISH,'*')};
+  // A preview over a title, or the trailer behind the first one of a page: short, and without what a player has. Taken
+  // later if the user turns its sound on and it has a bar.
+  const isPreview=v=>{
+    if(v.closest('a[href],[role=link]'))return true;
+    if(!(v.duration<300)||v.controls)return false;
+    if(v.muted||!v.volume)return true;
+    if(v.closest(PLAYERS)||self!==top&&area(v)>innerWidth*innerHeight*.6)return false;
+    const r=v.getBoundingClientRect(),bar=e=>{const x=e.getBoundingClientRect();return x.width>r.width*.4&&x.left>=r.left-20&&x.right<=r.right+20&&x.top>=r.top&&x.bottom<=r.bottom+80};
+    return !around(v,'[role=slider],input[type=range],[class*=seek i],[class*=progress i],[class*=scrub i]',bar).length;
+  };
   const canReplace=v=>{
     const r=v.getBoundingClientRect();
-    return usable(v)&&!isPicture(v)&&r.width>=300&&r.height>=160&&isShown(v)&&(!v.paused||v.currentTime>0)&&(left.get(v)||0)<4;
+    return usable(v)&&!isPicture(v)&&(v===shown||!isPreview(v))&&r.width>=300&&r.height>=160&&isShown(v)&&(!v.paused||v.currentTime>0)&&(left.get(v)||0)<4;
   };
   const take=(v=videos().filter(canReplace)[0])=>{
     if(!v||v===shown||!canReplace(v)||shown&&(!isInline||!shown.paused&&!shown.ended&&isShown(shown))||document.fullscreenElement&&!document.fullscreenElement.contains(v))return;
