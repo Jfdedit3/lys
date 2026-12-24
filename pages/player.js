@@ -19,7 +19,7 @@
     video[${MARK}]::backdrop{background:#000}`);
   const look=sheet(`:host{all:initial!important}
     *{box-sizing:border-box}
-    button{all:unset;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
+    button{all:unset;box-sizing:border-box;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
     button:hover{background:#ffffff26}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:1px}
     svg{width:20px;height:20px;fill:currentColor;pointer-events:none}
     [hidden]{display:none!important}
@@ -40,7 +40,8 @@
     input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
-    @media(max-width:560px){.volume,.wide{display:none}.top,.bottom{padding:8px}}`);
+    @media(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
+    @media(max-width:560px){.time{display:none}}@media(max-width:400px){.jump{display:none}}`);
   const ICONS={
     video:'M4 5h16v14H4zM10 8.5v7l6-3.5z',play:'M7 4.5v15l13-7.5z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',
     back:'M11 6v12l-8-6zM20 6v12l-8-6z',forward:'M4 6v12l8-6zM13 6v12l8-6z',
@@ -151,7 +152,7 @@
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,key('back',T.player_back,()=>jump(-10)),key('forward',T.player_forward,()=>jump(10)),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,nextKey];
+    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
     if(document.fullscreenEnabled)keys.push(key('full',T.full_screen,full));
     const player=el('div',{class:'player',role:'dialog','aria-label':T.video_player,tabindex:-1},
