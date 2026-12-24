@@ -16,7 +16,8 @@
     border:0!important;outline:0!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;
     clip-path:none!important;filter:none!important;object-fit:contain!important;background:#000!important;
     display:block!important;opacity:1!important;visibility:visible!important;transition:none!important}
-    video[${MARK}]::backdrop{background:#000}`);
+    video[${MARK}]::backdrop{background:#000}
+    video[${MARK}=controls]::-webkit-media-text-track-container{transform:translateY(-84px)!important}`);
   // For the page around a frame: only the frame shows, whatever the site draws over it.
   const front=sheet(`:root[${AROUND}] *{visibility:hidden!important}
     [${AROUND}]{transform:none!important;translate:none!important;scale:none!important;rotate:none!important;perspective:none!important;
@@ -50,6 +51,8 @@
     input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
     .menu{position:absolute;right:18px;bottom:62px;display:flex;flex-direction:column;min-width:130px;max-height:calc(100% - 80px);overflow:auto;padding:6px;border-radius:12px;background:#1b181df2;box-shadow:0 4px 20px #000a}
     .menu button{flex:none;height:34px;padding:0 14px;justify-content:start}.menu [aria-checked=true]{background:#ffffff33}
+    .subtitles{position:absolute;left:8%;right:8%;bottom:34px;text-align:center;font-size:clamp(16px,3.2vw,40px);line-height:1.35;white-space:pre-line;pointer-events:none;transition:bottom .18s}
+    .subtitles span{padding:2px 10px;background:#000b;box-decoration-break:clone;-webkit-box-decoration-break:clone}.player:not(.idle) .subtitles{bottom:92px}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
     @media(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
@@ -90,31 +93,45 @@
     for(const v of known)if(!v.isConnected&&v!==shown)known.delete(v);
     return [...known].filter(v=>usable(v)&&!isPicture(v)).sort((a,b)=>a.paused-b.paused||area(b)-area(a));
   };
+  // Large enough to be watched, even when it is scrolled away.
+  const isShown=v=>{const r=v.getBoundingClientRect();return r.width>=200&&r.height>=110&&v.checkVisibility({visibilityProperty:true})};
+  let offeredOnce=false;
   const note=v=>{
     if(!(v instanceof HTMLVideoElement)||known.has(v))return;
     known.add(v);
-    let first=true;
     const seen=()=>{
-      const r=place(v);
-      if(!T.offer||!usable(v)||isPicture(v)||r.right-r.left<200||r.bottom-r.top<110)return;
-      tellLys();
-      if(first&&!shown&&!document.fullscreenElement)show(v,6000);
-      first=false;
+      if(!T.offer||!usable(v)||isPicture(v)||!isShown(v))return;
+      told=null;watch();
+      // Once, and only for the main video of a page: in a feed it would never stop.
+      if(!offeredOnce&&!shown&&!document.fullscreenElement&&area(v)>=innerWidth*innerHeight/5){offeredOnce=true;show(v,6000)}
     };
     v.addEventListener('playing',seen);
     if(!v.paused)seen();
   };
   for(const name of ['play','playing'])addEventListener(name,e=>note(e.composedPath()[0]),true);
   // Lys shows a button in its address bar. Only the page can talk to Lys, so each frame tells the one around it.
-  const SEEN='lys-player-seen',leads=new Set;
-  const tellLys=()=>{if(self===top)self.chrome?.webview?.postMessage('nav-video');else parent.postMessage(SEEN,'*')};
+  const SEEN='lys-player-seen',GONE='lys-player-gone',leads=new Set;
+  let told=false,watching=0;
+  const tell=on=>{
+    if(told===on)return;
+    told=on;
+    if(self===top)self.chrome?.webview?.postMessage('nav-video'+(on?1:0));else parent.postMessage(on?SEEN:GONE,'*');
+  };
+  // Many sites go on to another page without a load, and keep their video out of sight.
+  const watch=()=>{
+    for(const w of leads)if(w.closed)leads.delete(w);
+    tell(!!shown||leads.size>0||videos().some(isShown));
+    if(!watching)watching=setInterval(()=>{watch();if(!known.size&&!leads.size){clearInterval(watching);watching=0}},2000);
+  };
   addEventListener('message',e=>{
-    if(e.data!==SEEN||!e.source||e.source===self)return;
+    if(e.data!==SEEN&&e.data!==GONE||!e.source||e.source===self)return;
     e.stopImmediatePropagation();
-    leads.delete(e.source);leads.add(e.source);
-    if(T.offer)tellLys();
+    leads.delete(e.source);
+    if(e.data===SEEN){leads.add(e.source);told=null}
+    if(T.offer)watch();
   });
-  addEventListener('pageshow',e=>{if(e.persisted&&(videos().length||leads.size)&&T.offer)tellLys()});
+  addEventListener('pagehide',()=>{if(self!==top&&told)tell(false)});
+  addEventListener('pageshow',e=>{if(e.persisted&&(known.size||leads.size)&&T.offer){told=null;watch()}});
   const play=proto.play;
   proto.play=new Proxy(play,{apply(f,v,args){note(v);return Reflect.apply(f,v,args)}});
 
@@ -229,6 +246,34 @@
     }
   };
 
+  // Subtitles that the site draws over its video, in the usual players. They are copied into this one.
+  const CAPTIONS='.ytp-caption-window-container,.jw-captions,.vjs-text-track-display,.plyr__captions,.shaka-text-container,.vds-captions,.art-subtitle,.dplayer-subtitle,.fp-captions,.mejs__captions-layer,.libassjs-text';
+  // What passes an advert. Only a real click counts there, so the button itself is brought to the front.
+  const SKIP='.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.jw-skip,.vast-skip-button,.vjs-skip-ad,.skip-ad-button,.skip_button';
+  // The nearest of these around the video.
+  const around=(v,names,fits)=>{
+    for(let e=v.parentElement,i=0;e&&i<8&&e!==document.body;e=e.parentElement,i++){
+      const found=[...e.querySelectorAll(names)].filter(fits);
+      if(found.length)return found;
+    }
+    return [];
+  };
+  const isDrawn=e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  const textOf=e=>(e.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n');
+  const subtitlesOf=v=>{
+    const site=around(v,CAPTIONS,e=>isDrawn(e)&&textOf(e)).map(textOf);
+    if(site.length)return site.join('\n').slice(0,600);
+    // A player of its own: it reads a hidden track, and writes the same words over the video.
+    const plain=x=>x.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+    for(const t of v.textTracks){
+      if(t.mode!=='hidden'||!/^(subtitles|captions)$/.test(t.kind)||!t.activeCues?.length)continue;
+      const text=[...t.activeCues].map(c=>(c.text||'').replace(/<[^>]*>/g,'').trim()).join('\n');
+      if(!text)continue;
+      for(let e=v.parentElement,i=0;e&&i<5&&e!==document.body;e=e.parentElement,i++)if(plain(e.innerText||'').includes(plain(text)))return text.slice(0,600);
+    }
+    return '';
+  };
+
   // Player
   const clock=s=>{
     if(!Number.isFinite(s))s=0;
@@ -256,7 +301,7 @@
     // A page of its own holds the keyboard until the player closes, even if the video changes.
     const before={controls:v.controls,focus:document.activeElement,popover:v.getAttribute('popover'),overflow:document.documentElement.style.overflow};
     const {host,root:inside}=box(),stop=new AbortController,on=(target,name,f,more)=>target.addEventListener(name,f,{signal:stop.signal,...more});
-    const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'});
+    const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'}),title=el('span',{class:'title'}),words=el('span'),subtitles=el('div',{class:'subtitles',hidden:''},words);
     let quiet=0,idle=0,dragging=false;
     const say=text=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),700)};
     const isLive=()=>!Number.isFinite(v.duration);
@@ -271,6 +316,34 @@
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
     const next=()=>{const x=other();if(x&&x!==v){v.pause();open(x);play.call(x).catch(()=>{})}};
+
+    // The first click waits a moment, as it may be half of a double one.
+    let click=0;
+    const tap=e=>{
+      if(!e.isTrusted)return;
+      clearTimeout(click);
+      if(!menu.hidden)menu.hidden=true;
+      else if(e.detail<2)click=setTimeout(()=>{if(shown===v)toggle()},230);
+    };
+    let skip=null;
+    const lowerSkip=()=>{
+      if(!skip)return;
+      const {e,style,popover}=skip;
+      skip=null;
+      try{if(e.matches(':popover-open'))e.hidePopover()}catch{}
+      if(popover===null)e.removeAttribute('popover');else e.setAttribute('popover',popover);
+      if(style===null)e.removeAttribute('style');else e.setAttribute('style',style);
+    };
+    const showSkip=()=>{
+      if(skip&&(!skip.e.isConnected||!skip.e.matches(':popover-open')||!isDrawn(skip.e)))lowerSkip();
+      if(skip)return;
+      const [e]=around(v,SKIP,e=>isDrawn(e)&&e.offsetWidth>0);
+      if(!e)return;
+      skip={e,style:e.getAttribute('style'),popover:e.getAttribute('popover')};
+      e.setAttribute('popover','manual');
+      for(const [k,x] of Object.entries({position:'fixed',inset:'auto 24px 110px auto',margin:'0',transform:'none','z-index':'2147483647','pointer-events':'auto'}))e.style.setProperty(k,x,'important');
+      try{e.showPopover()}catch{lowerSkip()}
+    };
 
     const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,()=>{v.muted=!v.muted});
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
@@ -301,12 +374,19 @@
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
     if(canFull())keys.push(key('full',T.full_screen,full));
     const player=el('div',{class:'player',role:'dialog','aria-label':T.video_player,tabindex:-1},
-      el('div',{class:'top'},el('span',{class:'title'},navigator.mediaSession?.metadata?.title||document.title),key('close',T.close,()=>close())),
-      el('div',{class:'screen',onclick:e=>{if(!e.isTrusted)return;if(menu.hidden)toggle();else menu.hidden=true},ondblclick:e=>e.isTrusted&&full()},said),
+      el('div',{class:'top'},title,key('close',T.close,()=>close())),
+      el('div',{class:'screen',onclick:tap,ondblclick:e=>e.isTrusted&&full()},said),subtitles,
       el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)),menu);
     inside.append(player);
 
     const refresh=()=>{
+      // The site can go on to the next episode by itself.
+      const name=navigator.mediaSession?.metadata?.title||document.title;
+      if(title.textContent!==name)title.textContent=name;
+      const text=subtitlesOf(v);
+      if(words.textContent!==text)words.textContent=text;
+      subtitles.hidden=!text;
+      showSkip();
       const live=isLive(),part=live||!v.duration?0:v.currentTime/v.duration;
       if(!dragging)seek.value=part*1000;
       seek.style.setProperty('--part',part*100+'%');
@@ -323,16 +403,18 @@
       nextKey.hidden=!x||x===v;
     };
     const wake=()=>{
-      player.classList.remove('idle');
+      // A key can have closed this player, or opened another one.
+      if(shown!==v)return;
+      player.classList.remove('idle');v.setAttribute(MARK,'controls');
       clearTimeout(idle);
-      idle=setTimeout(()=>{if(!v.paused&&!dragging&&menu.hidden)player.classList.add('idle')},2600);
+      idle=setTimeout(()=>{if(!v.paused&&!dragging&&menu.hidden){player.classList.add('idle');v.setAttribute(MARK,'')}},2600);
     };
     // The one that comes last is above. Full screen takes that place, so both are shown again after it.
-    const raise=()=>{for(const e of [v,host]){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}player.focus({preventScroll:true})};
+    const raise=()=>{lowerSkip();for(const e of [v,host]){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}player.focus({preventScroll:true})};
 
     close=()=>{
       close=()=>{};
-      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearInterval(watch);
+      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearInterval(follow);lowerSkip();
       if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
       host.remove();
       try{if(v.matches(':popover-open'))v.hidePopover()}catch{}
@@ -345,10 +427,10 @@
       for(const f of ends.splice(0))f();
       before.focus?.focus?.({preventScroll:true});
     };
-    const watch=setInterval(()=>{
+    const follow=setInterval(()=>{
       // The site took the video away, or closed what holds it.
       if(!v.isConnected||!v.matches(':popover-open')||!host.isConnected)close();else refresh();
-    },500);
+    },250);
 
     shown=v;
     const focus=()=>{window.focus();player.blur();player.focus({preventScroll:true})};
@@ -392,10 +474,18 @@
   // It answers `open`, `closed` or nothing, then `closed` once its player is over.
   const ASK='lys-player-open';
   const press=()=>{
-    if(shown){close();return 'closed'}
-    document.querySelectorAll('video').forEach(note);
     const v=videos()[0];
     return v&&open(v)?'open':'';
+  };
+  // The largest one wins, here or in a frame: beside a film there is often an advert, or a trailer that is out of sight.
+  const choose=async()=>{
+    if(shown){close();return 'closed'}
+    if(front.of)return pressFrames();
+    document.querySelectorAll('video').forEach(note);
+    const v=videos().filter(isShown).sort((a,b)=>area(b)-area(a)||a.paused-b.paused)[0];
+    const frame=Math.max(0,...[...document.querySelectorAll('iframe')].filter(f=>leads.has(f.contentWindow)).map(area));
+    if(v&&area(v)>=frame&&open(v))return 'open';
+    return await pressFrames()||(v&&open(v)?'open':press());
   };
   // What a site draws over its frame would hide the player inside, so the rest of the page is hidden meanwhile. Not with
   // a popover: the engine crashes when a frame in the top layer has just left the full screen. Only a frame that Lys has
@@ -432,29 +522,28 @@
   const pressFrames=async()=>{
     // The frames that told of a video come first, the last one before the others.
     const large=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
-    for(const f of new Set([...[...leads].reverse(),...large.map(f=>f.contentWindow)])){
+    for(const f of new Set([...(front.of?[front.of]:[]),...[...leads].reverse(),...large.map(f=>f.contentWindow)])){
       if(f.closed){leads.delete(f);continue}
       const {port1,port2}=new MessageChannel;
       let answered=false;
       const answer=new Promise(r=>{
-        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower();else if(e.data==='full'&&f===front.of)full()}else{answered=true;r(e.data)}};
+        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower();else if(e.data==='full'&&f===front.of)full()}else{answered=true;if(e.data==='open')lift(f,port1);r(e.data)}};
         setTimeout(r,leads.has(f)?3000:700,'');
       });
       f.postMessage(ASK,'*',[port2]);
       const a=await answer;
-      if(a==='open')lift(f,port1);
       if(a==='open'||a==='closed')return a;
     }
     return '';
   };
-  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function'){const a=press()||await pressFrames();if(a==='open')takeKeys();answer(a?'ok':'none')}});
+  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function'){const a=await choose();if(a==='open')takeKeys();answer(a?'ok':'none')}});
   // At worst, a site opens the player over its own frame.
   addEventListener('message',async e=>{
     if(e.data!==ASK||self===top||e.source!==parent||!e.ports[0])return;
     e.stopImmediatePropagation();
     const port=e.ports[0];
     askFull=()=>port.postMessage('full');
-    const a=press()||await pressFrames();
+    const a=await choose();
     port.onmessage=e=>{if(e.data==='keys')takeKeys()};
     port.postMessage(a);
     if(a==='open')ends.push(()=>port.postMessage('closed'));

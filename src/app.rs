@@ -300,8 +300,8 @@ pub enum Event {
     /// What one frame of the page uses: the camera, the microphone, and so on.
     MediaChanged(u64, u32, u8),
     PlayerChanged(u64, Option<Player>),
-    /// A video that the player can show has started, in the page or in its frames.
-    VideoSeen(u64),
+    /// Whether the page or its frames have a video that the player can show.
+    VideoSeen(u64, bool),
     InputStarted(u64),
     /// Memory and processor time of each process.
     Measured(Vec<crate::usage::Process>),
@@ -520,7 +520,7 @@ impl Event {
             | Event::LinkCleaned(id, _)
             | Event::ElementPicked(id, _)
             | Event::PlayerChanged(id, _)
-            | Event::VideoSeen(id)
+            | Event::VideoSeen(id, _)
             | Event::DownloadAsked(id, _)
             | Event::DownloadRefused(id)
             | Event::DownloadStarted(id, _)
@@ -1639,9 +1639,9 @@ impl App {
                 }
             }
             Event::PlayerChanged(id, player) => self.player_changed(id, player),
-            Event::VideoSeen(id) => {
+            Event::VideoSeen(id, on) => {
                 if let Some(o) = self.tab_mut(id) {
-                    o.has_video = true;
+                    o.has_video = on;
                 }
                 self.layout();
                 self.invalidate();

@@ -93,6 +93,17 @@ jobs:
           LYS_TEST_DATABASE: postgres://lys:lys@localhost/lys
         run: cargo test --locked
 
+  player:
+    name: Video player
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.66.1
+          node tests/player/test.js
+
   # On its own: a flaw found in a dependency must be seen, but does not stop a release that may fix it.
   audit:
     name: Known flaws in dependencies
@@ -117,7 +128,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [browser, server]
+    needs: [browser, server, player]
     concurrency: release
     permissions:
       contents: write
