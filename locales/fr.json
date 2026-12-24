@@ -496,6 +496,7 @@
   "player_anime_slow": "Ta carte graphique est trop lente pour ce mode",
   "news_protected_text": "Sur les sites qui protègent leurs vidéos, comme Prime Video, Anime4K rendait l'image noire. Lys laisse maintenant la vidéo telle quelle et te le dit.",
   "news_controls_text": "Le message d'Anime4K ne s'affiche plus que si tu appuies dessus. Le bouton du son remet le volume d'avant, et la barre de lecture ne reste plus figée.",
+  "news_card_text": "Anime4K ne dit plus à tort que la carte graphique est trop lente : il compte les images qu'elle dessine vraiment, et lui demande moins de calculs.",
   "news_anime_text": "Le bouton Anime4K du lecteur rend les animés plus nets, avec une image jusqu'à deux fois plus grande. Il utilise la carte graphique, et certains sites protègent leurs vidéos.",
   "play_pause": "Lire ou mettre en pause l'autre onglet",
   "previous_space": "Espace précédent",

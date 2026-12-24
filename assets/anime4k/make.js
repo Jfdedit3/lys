@@ -47,7 +47,9 @@ for (const [mode, names] of Object.entries(MODES)) {
       dispatchWorkgroups: (x, y) => {
         // In groups of 8 pixels of a texture that has this size.
         if (!compute || x * 8 % W || y * 8 % H) throw Error('dispatch');
-        end({ scale: x * 8 / W });
+        // The library asks for more than the texture that it writes has, whose program leaves out the rest.
+        const [out] = group.filter(([binding]) => layouts[pipeline.layout.layout][binding].storageTexture);
+        end({ scale: Math.min(x * 8 / W, textures[out[1]][0]) });
       },
       draw: n => { if (n !== 6) throw Error('draw'); end({ target: descriptor.colorAttachments[0].view }); },
     };

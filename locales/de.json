@@ -496,6 +496,7 @@
   "player_anime_slow": "Deine Grafikkarte ist für diesen Modus zu langsam",
   "news_protected_text": "Auf Websites, die ihre Videos schützen, wie Prime Video, machte Anime4K das Bild schwarz. Lys lässt das Video jetzt unverändert und sagt es dir.",
   "news_controls_text": "Die Meldung von Anime4K erscheint nur noch, wenn du darauf drückst. Die Tontaste stellt die vorherige Lautstärke wieder her, und der Fortschrittsbalken bleibt nicht mehr hängen.",
+  "news_card_text": "Anime4K hält eine Grafikkarte nicht mehr fälschlich für zu langsam: Es zählt die Bilder, die sie wirklich zeichnet, und verlangt weniger Rechenarbeit.",
   "news_anime_text": "Die Anime4K-Taste im Player macht Animes schärfer, mit bis zu doppelter Auflösung. Sie nutzt die Grafikkarte, und manche Websites schützen ihre Videos.",
   "play_pause": "Anderen Tab wiedergeben oder pausieren",
   "previous_space": "Vorheriger Bereich",

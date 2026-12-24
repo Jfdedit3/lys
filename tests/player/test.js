@@ -38,6 +38,8 @@ const pages = {
   // Another site that does not let its video be read.
   protectedVideo: video(),
   controls: video(),
+  fastCard: video(),
+  slowCard: video(),
   forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
   hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
@@ -303,6 +305,38 @@ const tests = {
     await p.anime('off');
     await p.anime('fast');
     await is('a mode chosen before the first answer of Lys is kept', () => document.querySelector('lys-player').shadowRoot.querySelector('.anime').getAttribute('aria-pressed') === 'true');
+  },
+  // Its answers take longer than a picture lasts, which says nothing of how many pictures it can draw.
+  async fastCard(p, is, gpu) {
+    if (!gpu) return;
+    await p.evaluate(() => {
+      // As many pictures as a film: the file has 5 for each second.
+      v.playbackRate = 4;
+      v.onended = () => v.play();
+      GPUQueue.prototype.submit = () => { self.drawn = (self.drawn || 0) + 1; };
+      GPUQueue.prototype.onSubmittedWorkDone = () => new Promise(r => setTimeout(r, 120));
+    });
+    await p.press();
+    await p.choose('fast', 'Fast');
+    await p.waitForTimeout(9000);
+    await is('a card with late answers is not called slow', () => document.querySelector('lys-player').shadowRoot.querySelector('canvas:not(.off)'));
+    await is('and draws nearly every picture', () => drawn / v.getVideoPlaybackQuality().totalVideoFrames > .6);
+  },
+  async slowCard(p, is, gpu) {
+    if (!gpu) return;
+    await p.evaluate(() => {
+      // As many pictures as a film: the file has 5 for each second.
+      v.playbackRate = 4;
+      v.onended = () => v.play();
+      let last = Promise.resolve();
+      GPUQueue.prototype.submit = () => { last = last.then(() => new Promise(r => setTimeout(r, 400))); };
+      GPUQueue.prototype.onSubmittedWorkDone = () => last;
+    });
+    await p.press();
+    await p.choose('fast', 'Fast');
+    await p.waitForFunction(() => document.querySelector('lys-player').shadowRoot.querySelector('.said').textContent.startsWith('Your graphics card is too slow'), null, { timeout: 20000 }).catch(() => {});
+    await is('a card that cannot follow is told of', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+    await is('and the video goes on', () => !v.paused);
   },
   async protectedVideo(p, is, gpu) {
     if (!gpu) return;

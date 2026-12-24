@@ -496,6 +496,7 @@
   "player_anime_slow": "La tua scheda grafica è troppo lenta per questo modo",
   "news_protected_text": "Sui siti che proteggono i loro video, come Prime Video, Anime4K rendeva nera l'immagine. Ora Lys lascia il video com'è e te lo dice.",
   "news_controls_text": "Il messaggio di Anime4K appare solo quando lo premi. Il pulsante dell'audio ripristina il volume di prima e la barra di avanzamento non si blocca più.",
+  "news_card_text": "Anime4K non dice più per errore che la scheda grafica è troppo lenta: conta le immagini che disegna davvero e le chiede meno calcoli.",
   "news_anime_text": "Il pulsante Anime4K del lettore rende gli anime più nitidi, fino al doppio della risoluzione. Usa la scheda grafica, e alcuni siti proteggono i loro video.",
   "play_pause": "Riproduci o metti in pausa l'altra scheda",
   "previous_space": "Spazio precedente",

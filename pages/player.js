@@ -367,13 +367,14 @@
       if(!mode||mode==='off'||MODES.includes(mode))askAnime(mode,e.source);
     }
   });
-  let gpu=null;
+  let gpu=null,cardName='';
   const getGpu=()=>gpu||=(async()=>{
     const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
     if(!adapter)throw Error('no adapter');
     const limits=Object.fromEntries(['maxBufferSize','maxStorageBufferBindingSize','maxTextureDimension2D'].map(k=>[k,adapter.limits[k]]));
     const device=await adapter.requestDevice({requiredLimits:limits});
     device.lost.then(()=>gpu=null);
+    cardName=[adapter.info?.vendor,adapter.info?.architecture].filter(Boolean).join(' ');
     return device;
   })().catch(e=>{gpu=null;throw e});
   // Shows a texture on the canvas.
@@ -383,7 +384,7 @@
   // `fail` gets `slow`, `protected`, or nothing when this video cannot be read: a site may forbid it.
   const animate=(v,graph,canvas,fail)=>{
     const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
-    let over=false,frame=0,busy=false,missed=false,width=0,height=0,textures=[],draw=null,errors=0,seen=0,late=0,last=performance.now();
+    let over=false,frame=0,busy=0,missed=false,width=0,height=0,textures=[],draw=null,errors=0,last=performance.now(),seen=0,late=0,since=0,poor=0;
     const stop=new AbortController,on=(name,f)=>v.addEventListener(name,f,{signal:stop.signal});
     const veil=()=>canvas.classList.add('off');
     veil();
@@ -451,14 +452,15 @@
         if(!v.videoWidth||v.readyState<2)return;
         // More than this has no use for it, and would ask too much of the card.
         if(v.videoWidth>1920||v.videoHeight>1200)return quit();
-        // The card is still at work on an earlier picture. When that keeps happening, the video would only jump.
-        seen++;
-        if(busy){
-          missed=true;
-          if(++late>30&&late>seen*.4)quit('slow');
-          return;
+        // The card is slow when it leaves out most of the pictures, for a while. How late each one comes says nothing: a fast
+        // card answers late too, when it saves power or first gets the programs.
+        if(last-since>3000){
+          poor=seen>9&&late>seen*.6?poor+1:0;
+          if(poor>2)return quit('slow');
+          seen=late=0;since=last;
         }
-        if(seen>200)seen=late=0;
+        seen++;
+        if(busy>2){missed=true;late++;return}
         try{
           if(v.videoWidth!==width||v.videoHeight!==height)build();
           draw();errors=0;
@@ -466,9 +468,9 @@
           if(e.name==='SecurityError'||++errors>5)quit();
           return;
         }
-        busy=true;missed=false;
+        busy++;missed=false;
         device.queue.onSubmittedWorkDone().then(()=>{
-          busy=false;
+          busy--;
           if(over||v.seeking)return;
           canvas.classList.remove('off');
           // Once paused, no other picture comes to replace a late one.
@@ -614,7 +616,7 @@
         // Not asked again on this page. The choice stays for the next one.
         animeMode='off';applyAnime();
         // Only to who has just chosen it, not for the choice of another day.
-        if(pressed)say(T['player_anime_'+(why||'none')],3000);
+        if(pressed)say(T['player_anime_'+(why||'none')]+(why==='slow'&&cardName?` (${cardName})`:''),why==='slow'?6000:3000);
       });
     };
     slower.replaceChildren('−');faster.replaceChildren('+');
