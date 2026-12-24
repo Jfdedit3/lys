@@ -24,7 +24,7 @@ use windows::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HOME: &str = "https://github.com/Lys-Browser/lys";
+const HOME: &str = "https://github.com/Jfdedit3/lys";
 /// Entry in the list of apps of Windows.
 const ENTRY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Lys";
 

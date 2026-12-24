@@ -39,6 +39,9 @@ It is written to `target/release/lys-setup.exe`. It installs Lys for the current
 rights, and also repairs, updates and removes it. A copy installed this way looks for new versions once a day: each
 release has an `update.json` that gives the version and the hash of its installer, signed by the publisher.
 
+To release, change `version` in `Cargo.toml` on `main`. CI then builds, signs and publishes the new version. It signs with
+the Actions secret `UPDATE_KEY`, the private half of `assets/update-key.der`: without it, nothing is released.
+
 Data is stored in `%LOCALAPPDATA%\Lys`. Use a separate profile while developing:
 
 ```

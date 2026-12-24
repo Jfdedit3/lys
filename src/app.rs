@@ -1855,8 +1855,9 @@ impl App {
         p.stop_trackers(strict);
         // Nothing typed in a private page is kept.
         p.autofill(autofill && !private);
-        p.block_autoplay(block_autoplay && !o.is_app_page());
-        p.offer_player(player.as_deref().filter(|_| !o.is_app_page()));
+        // For the home page too, which goes on to the first site of its tab.
+        p.block_autoplay(block_autoplay);
+        p.offer_player(player.as_deref());
         let known_folder = if private && !folder.is_empty() {
             p.set_download_folder(&folder);
             folder

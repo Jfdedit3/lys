@@ -1010,5 +1010,6 @@
   "news_find": "Wyszukiwanie w ustawieniach",
   "news_find_text": "Znajduje też konto i zapisane hasła oraz nie opróżnia już strony Profile",
   "news5_text": "Mała wersja, która naprawia instalowanie Lys z innej aplikacji.",
+  "news_big_extensions": "Duże rozszerzenia, takie jak AdBlock, instalują się pewniej, a komunikat podaje powód, gdy któreś zostanie odrzucone.",
   "news_silent": "Lys nie zawiesza się już, gdy program uruchamiający aplikacje instaluje go lub odinstalowuje bez otwierania okna"
 }

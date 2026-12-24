@@ -21,7 +21,7 @@ use windows::{
     core::HSTRING,
 };
 
-const RELEASES: &str = "https://github.com/Lys-Browser/lys/releases/latest/download";
+const RELEASES: &str = "https://github.com/Jfdedit3/lys/releases/latest/download";
 /// Only the publisher of Lys has the private half.
 const KEY: &[u8] = include_bytes!("../assets/update-key.der");
 const SETUP: &str = "Lys-setup.exe";
