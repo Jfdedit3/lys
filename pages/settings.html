@@ -621,6 +621,7 @@ const sections={
   extensions:['\uEA86',T.extensions,()=>[installed,found]],
   pages:['\uE774',T.web_pages,()=>[
     group(null,
+      setting('player_button',row(T.player_button,T.player_button_hint,toggle('player_button'))),
       setting('auto_float',row(T.auto_float,T.auto_float_hint,toggle('auto_float'))),
       setting('block_autoplay',row(T.block_autoplay,T.block_autoplay_hint,toggle('block_autoplay'))),
       setting('local_toolbar',row(T.local_toolbar,T.local_toolbar_hint,toggle('local_toolbar')))),

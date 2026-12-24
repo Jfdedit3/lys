@@ -126,6 +126,8 @@ pub struct Settings {
     pub panels: Vec<WebPanel>,
     /// A playing video floats over the other windows when its tab is left.
     pub auto_float: bool,
+    /// Offers the player of Lys over the videos that play.
+    pub player_button: bool,
     /// Nothing plays in a page that the user has not touched.
     pub block_autoplay: bool,
     /// Tools over the pages of `localhost`.
@@ -214,6 +216,7 @@ impl Default for Settings {
             shortcuts: BTreeMap::new(),
             panels: vec![],
             auto_float: true,
+            player_button: true,
             block_autoplay: false,
             local_toolbar: true,
             backups: true,

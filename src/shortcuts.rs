@@ -21,7 +21,7 @@ pub struct Command {
 const fn command(name: &'static str, group: &'static str, keys: &'static str, action: Action) -> Command {
     Command { name, group, keys, action }
 }
-pub const COMMANDS: [Command; 37] = [
+pub const COMMANDS: [Command; 38] = [
     command("new_tab", "tabs", "Ctrl+T", Action::NewTab),
     command("new_window", "tabs", "Ctrl+N", Action::NewWindow),
     command("new_private_window", "tabs", "Ctrl+Shift+N", Action::NewPrivateWindow),
@@ -45,6 +45,7 @@ pub const COMMANDS: [Command; 37] = [
     command("find_previous", "page_tools", "Shift+F3 Ctrl+Shift+G", Action::FindStep(false)),
     command("reader", "page_tools", "F9", Action::Tool(Tool::Reader)),
     command("read_aloud", "page_tools", "Ctrl+Shift+U", Action::Tool(Tool::Speak)),
+    command("video_player", "page_tools", "Ctrl+Alt+P", Action::Tool(Tool::Player)),
     command("float_video", "page_tools", "", Action::Tool(Tool::Float)),
     command("shoot_area", "page_tools", "Ctrl+Shift+S", Action::Tool(Tool::ShootArea)),
     command("add_favorite", "menu", "Ctrl+D", Action::ToggleFavorite),

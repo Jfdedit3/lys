@@ -23,9 +23,10 @@ pub(super) struct Panel {
 
 /// An extension of the Chrome Web Store that the user wants.
 pub(super) enum Install {
-    Loading(String),
+    /// Being downloaded, or put in the engine, for this tab.
+    Loading(String, u64),
     Ready(Pending),
-    Failed(&'static str),
+    Failed(String),
 }
 
 impl App {
@@ -193,6 +194,9 @@ impl App {
             self.icon_cache.clear();
             self.data.changed.extensions = true;
         }
+        if matches!(&self.install, Some(Install::Loading(id, _)) if self.data.extensions.iter().any(|x| x.id == *id)) {
+            self.install = None;
+        }
         self.send_extensions();
         if let Some((tab, extension)) = self.removed.take() {
             let gone = !self.data.extensions.iter().any(|x| x.id == extension);
@@ -226,7 +230,7 @@ impl App {
             self.send(o.id, "extensions", self.data.extensions.iter().map(describe).collect());
         }
     }
-    pub(super) fn extension_failed(&mut self, id: u64) {
+    pub(super) fn extension_failed(&mut self, id: u64, code: i32) {
         self.just_added = false;
         if let Some((tab, _)) = self.removed.take() {
             self.tell_tab(tab, "nav-extension-kept");
@@ -234,7 +238,7 @@ impl App {
         if self.index_of(id).is_some_and(|i| self.tabs[i].url == SETTINGS_URL) {
             self.send(id, "extension_failed", true.into());
         } else {
-            self.show_install(Install::Failed("extension_failed"));
+            self.show_install(Install::Failed(format!("{} (0x{code:08X})", t("extension_failed"))));
         }
     }
     /// Messages of the extensions section of the settings. Returns whether it was one of them.
@@ -281,20 +285,26 @@ impl App {
         let id = extensions::id_in_store(&self.active_tab().filter(|o| !self.private && !o.themes)?.url)?;
         (!self.data.extensions.iter().any(|x| x.id == id)).then_some(id)
     }
+    /// A second try would take the files away while the engine reads them.
+    fn is_installing(&self, id: &str) -> bool {
+        matches!(&self.install, Some(Install::Loading(x, tab)) if x == id && self.index_of(*tab).is_some())
+    }
     pub(super) fn install_label(&self) -> String {
-        let loading = matches!(&self.install, Some(Install::Loading(x)) if self.extension_on_sale() == Some(x));
+        let loading = self.extension_on_sale().is_some_and(|id| self.is_installing(id));
         t(if loading { "extension_loading" } else { "extension_add" })
     }
     pub(super) fn get_extension(&mut self) {
         let (Some(id), Some(env)) = (self.extension_on_sale().map(String::from), &self.data.env) else { return };
+        if self.is_installing(&id) {
+            return;
+        }
         match &self.install {
-            Some(Install::Loading(x)) if *x == id => return,
             Some(Install::Ready(p)) if p.id == id => return self.toggle_popover(PopoverKind::Install),
             _ => {}
         }
         let language = i18n::engine_tag(&self.data.settings.language);
         window::download_extension(self.active, id.clone(), engine::engine_version(env), language);
-        self.install = Some(Install::Loading(id));
+        self.install = Some(Install::Loading(id, self.active));
     }
     pub(super) fn themes_shown(&mut self, tab: u64, on: bool) {
         let logo = include_str!("../../assets/lys.svg");
@@ -335,7 +345,7 @@ impl App {
             return;
         }
         if self.private {
-            self.show_install(Install::Failed("extension_private"));
+            self.show_install(Install::Failed(t("extension_private")));
         } else if self.extension_on_sale().is_some() {
             self.get_extension();
         } else {
@@ -344,7 +354,7 @@ impl App {
         }
     }
     pub(super) fn extension_received(&mut self, r: Result<Pending, &'static str>) {
-        self.show_install(r.map_or_else(Install::Failed, Install::Ready));
+        self.show_install(r.map_or_else(|text| Install::Failed(t(text)), Install::Ready));
     }
     fn show_install(&mut self, state: Install) {
         // The user may have moved on to another extension.
@@ -356,13 +366,17 @@ impl App {
     }
     pub(super) fn add_extension(&mut self) {
         let Some(Install::Ready(pending)) = self.install.take() else { return };
-        let tab = self.active;
-        match extensions::accept(&pending) {
-            Some(folder) => {
+        window::place_extension(self.active, pending.id.clone());
+        self.install = Some(Install::Loading(pending.id, self.active));
+        self.invalidate();
+    }
+    pub(super) fn extension_placed(&mut self, tab: u64, r: Result<std::path::PathBuf, &'static str>) {
+        match r {
+            Ok(folder) => {
                 self.just_added = true;
                 self.with_profile(Profile::Shared, move |p| p.add_extension(tab, &folder))
             }
-            None => self.show_install(Install::Failed("extension_failed")),
+            Err(text) => self.show_install(Install::Failed(t(text))),
         }
     }
     pub(super) fn refuse_extension(&mut self) {

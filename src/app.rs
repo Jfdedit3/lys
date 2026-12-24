@@ -331,7 +331,10 @@ pub enum Event {
     /// Answer of Windows Hello, `None` when this computer does not have it.
     Verified(u64, Option<bool>),
     ExtensionsRead(u64, Vec<Extension>),
-    ExtensionFailed(u64),
+    /// The engine refused an extension, with its error code.
+    ExtensionFailed(u64, i32),
+    /// The files of an accepted extension are in their folder.
+    ExtensionPlaced(u64, Result<std::path::PathBuf, &'static str>),
     /// The button of the store was pressed.
     ExtensionWanted(u64),
     /// The store shows themes, or stopped showing them.
@@ -472,7 +475,8 @@ impl Event {
             | Event::SignedIn(id)
             | Event::Verified(id, _)
             | Event::ExtensionsRead(id, _)
-            | Event::ExtensionFailed(id)
+            | Event::ExtensionFailed(id, _)
+            | Event::ExtensionPlaced(id, _)
             | Event::ExtensionWanted(id)
             | Event::ThemesShown(id, _)
             | Event::ExtensionUnwanted(id, _)
@@ -1637,7 +1641,8 @@ impl App {
             }
             Event::Verified(_, answer) => self.verified(answer),
             Event::ExtensionsRead(_, v) => self.extensions_read(v),
-            Event::ExtensionFailed(id) => self.extension_failed(id),
+            Event::ExtensionFailed(id, code) => self.extension_failed(id, code),
+            Event::ExtensionPlaced(id, r) => self.extension_placed(id, r),
             Event::ExtensionReceived(_, r) => self.extension_received(r),
             Event::PanelWindow(id, window) => self.panel_window(id, window),
             Event::PanelMessage(id, m) => self.panel_message(id, &m),
@@ -1816,6 +1821,7 @@ impl App {
 
     fn controller_ready(&mut self, id: u64, c: Option<ICoreWebView2Controller>) {
         let (autofill, block_autoplay) = (self.data.settings.autofill, self.data.settings.block_autoplay);
+        let player = self.data.settings.player_button.then(|| tools::player_script(true));
         let (private, folder) = (self.private, self.data.settings.download_folder.clone());
         let (host, smartscreen) = (self.host_of(id), self.data.settings.smartscreen);
         let strict = self.data.settings.other_cookies != "allow";
@@ -1850,6 +1856,7 @@ impl App {
         // Nothing typed in a private page is kept.
         p.autofill(autofill && !private);
         p.block_autoplay(block_autoplay && !o.is_app_page());
+        p.offer_player(player.as_deref().filter(|_| !o.is_app_page()));
         let known_folder = if private && !folder.is_empty() {
             p.set_download_folder(&folder);
             folder

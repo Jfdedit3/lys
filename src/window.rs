@@ -116,6 +116,7 @@ enum Done {
     Imported(u64, Imported),
     Verified(u64, Option<bool>),
     ExtensionReceived(u64, std::result::Result<Pending, &'static str>),
+    ExtensionPlaced(u64, std::result::Result<std::path::PathBuf, &'static str>),
     Notification {
         tab: u64,
         id: u64,
@@ -1216,6 +1217,7 @@ unsafe extern "system" fn hub_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                         Done::Imported(id, v) => Event::Imported(id, v),
                         Done::Verified(id, answer) => Event::Verified(id, answer),
                         Done::ExtensionReceived(id, r) => Event::ExtensionReceived(id, r),
+                        Done::ExtensionPlaced(id, r) => Event::ExtensionPlaced(id, r),
                         Done::Picture(id, picture) => Event::PreviewTaken(id, picture),
                         Done::Feed(id, feed) => Event::FeedRead(id, feed),
                         Done::Suggested(text, list) => Event::Suggested(text, list),
@@ -2140,6 +2142,10 @@ pub fn notification_answered(tab: u64, id: u64, clicked: bool) {
 /// Downloads an extension on its own thread, then posts `ExtensionReceived`.
 pub fn download_extension(tab: u64, id: String, engine: String, language: String) {
     std::thread::spawn(move || done(Done::ExtensionReceived(tab, extensions::download(&id, &engine, &language))));
+}
+/// Puts the files of an accepted extension in their folder on its own thread, then posts `ExtensionPlaced`.
+pub fn place_extension(tab: u64, id: String) {
+    std::thread::spawn(move || done(Done::ExtensionPlaced(tab, extensions::accept(&id))));
 }
 /// Looks for what a translation still needs, or downloads it, then posts `LanguageStep`.
 pub fn get_language(tab: u64, from: String, to: String, files: Option<Vec<translate::Missing>>) {

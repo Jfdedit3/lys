@@ -3,7 +3,7 @@ use super::{actions::MenuEntry, *};
 use crate::links::fold;
 
 /// Switched from the address bar, by name in `Settings` and title.
-const SWITCHES: [(&str, &str); 22] = [
+const SWITCHES: [(&str, &str); 23] = [
     ("backups", "auto_backup"),
     ("local_toolbar", "local_toolbar"),
     ("ask_download", "ask_download"),
@@ -24,6 +24,7 @@ const SWITCHES: [(&str, &str); 22] = [
     ("transparent", "transparent"),
     ("autofill", "autofill"),
     ("auto_float", "auto_float"),
+    ("player_button", "player_button"),
     ("block_autoplay", "block_autoplay"),
     ("update_extensions", "extension_updates"),
 ];
