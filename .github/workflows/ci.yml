@@ -1,0 +1,176 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  browser:
+    name: Browser
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # Lys must start on a computer without the Visual C++ runtime.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Test
+        run: cargo test --locked --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build
+        run: cargo build --release --locked
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $env:LYS_EXE = "$PWD/target/release/lys.exe"
+          cargo build --release --locked -p lys-setup
+
+      - name: Collect the files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/lys.exe out/Lys.exe
+          Copy-Item target/release/lys-setup.exe out/Lys-setup.exe
+          # One line per file, with Unix line ends, as `sha256sum --check` reads them.
+          $lines = Get-ChildItem out -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)`n"
+          }
+          [IO.File]::WriteAllText("$PWD/out/SHA256SUMS.txt", -join $lines)
+          Get-Content out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lys-windows
+          path: out/
+
+  server:
+    name: Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: lys
+          POSTGRES_PASSWORD: lys
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U lys" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        env:
+          LYS_TEST_DATABASE: postgres://lys:lys@localhost/lys
+        run: cargo test --locked
+
+  # On its own: a flaw found in a dependency must be seen, but does not stop a release that may fix it.
+  audit:
+    name: Known flaws in dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Browser and installer
+        run: cargo audit
+      - name: Server
+        if: always()
+        working-directory: server
+        run: cargo audit
+
+  # A new version in Cargo.toml, once on main, becomes a release. The copies that are installed find it from there, and
+  # only take it with the signature of `UPDATE_KEY`, the private half of assets/update-key.der.
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [browser, server]
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for a new version
+        id: look
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          known=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$known"; then
+            echo "Lys $version is already released."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.look.outputs.new
+        with:
+          name: lys-windows
+          path: out
+      - name: Sign the note of the update
+        if: steps.look.outputs.new
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          VERSION: ${{ steps.look.outputs.version }}
+        run: |
+          if [ -z "$UPDATE_KEY" ]; then
+            echo "::error::The secret UPDATE_KEY is missing: Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          (cd out && sha256sum --check SHA256SUMS.txt)
+          hash=$(sha256sum out/Lys-setup.exe | cut -d' ' -f1)
+          printf 'Lys %s %s' "$VERSION" "$hash" > signed
+          # A key often loses its line ends, or its first and last lines, when it is pasted.
+          tr -d '\r\n' <<< "$UPDATE_KEY" | sed -E 's/\\n//g; s/-*(BEGIN|END) PRIVATE KEY-*//g' | tr -cd 'A-Za-z0-9+/=' |
+            base64 -d > key.der 2> /dev/null || true
+          if ! openssl pkey -inform der -in key.der -noout 2> /dev/null; then
+            echo "::error::UPDATE_KEY is not a whole private key: it has ${#UPDATE_KEY} characters, and about 3270 are expected."
+            exit 1
+          fi
+          openssl dgst -sha256 -sign key.der -keyform der -out signature signed
+          rm key.der
+          # Lys would refuse the signature of any other key.
+          openssl pkey -pubin -inform der -in assets/update-key.der -out public.pem
+          openssl dgst -sha256 -verify public.pem -signature signature signed
+          jq -n --arg version "$VERSION" --arg sha256 "$hash" --arg signature "$(base64 -w0 signature)" \
+            '{$version, $sha256, $signature}' > out/update.json
+      - name: Publish
+        if: steps.look.outputs.new
+        env:
+          VERSION: ${{ steps.look.outputs.version }}
+        run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Lys $VERSION" --generate-notes
