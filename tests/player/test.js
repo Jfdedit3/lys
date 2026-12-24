@@ -31,9 +31,12 @@ const pages = {
     <script>clicks=0;place.addEventListener('click',()=>clicks++)</script>`,
   // Neither a known name nor a box of its own.
   unknown: `<main><h1 id=title>Title</h1>${video('controls')}<div id=bar style="position:absolute;top:400px;left:20px;width:300px">controls</div><p id=below>Text</p></main>`,
+  // Like Prime Video: a trailer behind the first title, and a preview over a card.
+  previews: `<div id=hero style="position:relative;width:1000px;height:562px"><video id=v src=/video.webm autoplay muted style="width:100%"></video><h1 style="position:absolute;top:200px">A film</h1></div>
+    <a href="#film"><video id=w src=/video.webm autoplay muted width=400 height=225></video></a>`,
   small: `<video id=v src=/video.webm autoplay muted width=240 height=135></video>`,
   replacedFrame: `<h1 id=title>Title</h1>${frame('one')}`,
-  anime: video('style="object-fit:contain"'),
+  anime: video('controls style="object-fit:contain"'),
   animeFrame: frame('one'),
   // Another site that does not let its video be read.
   protectedVideo: video(),
@@ -212,7 +215,7 @@ const tests = {
     await p.replace(false);
     await is('all is as before once refused', () => v.controls && getComputedStyle(bar).visibility === 'visible' && !document.querySelector('lys-player,[data-lys-place],[data-lys-veiled]'));
     await p.replace(true);
-    await p.evaluate(() => { const x = v.cloneNode(); v.replaceWith(x); x.muted = true; return x.play(); });
+    await p.evaluate(() => { const x = v.cloneNode(); v.replaceWith(x); x.muted = false; x.controls = true; return x.play(); });
     await is('another video gets it too', `(${covers})(v)`);
   },
   async small(p, is) {
@@ -220,6 +223,19 @@ const tests = {
     await p.replace(true);
     await p.waitForTimeout(2300);
     await is('small videos are left alone', () => !told.includes('nav-replace') && !document.querySelector('[data-lys-place]'));
+  },
+  async previews(p, is) {
+    const none = () => !document.querySelector('[data-lys-place]');
+    await p.mouse.click(1050, 650);
+    await p.waitForTimeout(2300);
+    await is('Lys is not asked for a preview', () => !told.includes('nav-replace'));
+    await p.replace(true);
+    await is('and leaves it alone', none);
+    await p.evaluate(() => { v.muted = w.muted = false; });
+    await p.waitForTimeout(2300);
+    await is('even with its sound', none);
+    await p.evaluate(() => hero.insertAdjacentHTML('beforeend', '<div role=slider style="position:absolute;bottom:20px;left:20px;right:20px;height:6px"></div>'));
+    await is('a player with a bar is replaced', `(${covers})(v)`);
   },
   async replacedFrame(p, is) {
     await p.frames()[1].locator('video').click();
@@ -254,6 +270,8 @@ const tests = {
       return ['left', 'top', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1.5);
     });
     await same('fast');
+    const clear = on => p.waitForFunction(on => getComputedStyle(v).opacity === (on ? '1' : '0'), on, { timeout: 5000 }).then(() => true, () => false);
+    await is('only the drawn picture goes to the screen', String(await clear(false)));
     for (const mode of ['a', 'b', 'c']) {
       await p.choose(mode, `Mode ${mode.toUpperCase()}`);
       await is('mode ' + mode, drawn);
@@ -268,12 +286,14 @@ const tests = {
     });
     await p.press();
     await is('it stays when the window is filled', drawn);
+    await is('still alone', String(await clear(false)));
     await is('without a new start', () => made === 0);
     await p.setViewportSize({ width: 400, height: 300 });
     await is('it is not larger than it shows', () => document.querySelector('lys-player').shadowRoot.querySelector('canvas:not(.off)')?.width === 400);
     await p.setViewportSize({ width: 1100, height: 700 });
     await p.choose('off', 'Off');
     await is('and goes away', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+    await is('the video shows again', String(await clear(true)));
   },
   async animeFrame(p, is, gpu) {
     if (!gpu) return;
@@ -436,6 +456,8 @@ const tests = {
       await p.addInitScript(script);
       await p.goto(`http://127.0.0.1:${server.address().port}/${name}`);
       for (const f of p.frames()) await f.waitForFunction(() => [...document.querySelectorAll('video[autoplay]')].every(v => v.currentTime > 0));
+      // Without a sound, a short video is only a preview.
+      if (['usual', 'replacedFrame'].includes(name)) for (const f of p.frames()) await f.evaluate(() => document.querySelectorAll('video').forEach(v => v.muted = false));
       await p.waitForTimeout(500);
       // Fewer pictures to draw. Lys gives up on a card that is too slow, as this one can be.
       if (name.startsWith('anime')) for (const f of p.frames()) await f.evaluate(() => document.querySelectorAll('video').forEach(v => v.playbackRate = .25));
