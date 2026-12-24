@@ -78,7 +78,7 @@ open a window in the running copy.
 
 ## Contributing
 
-- Run `cargo fmt` and `cargo test` before sending a change.
+- Run `cargo fmt`, `cargo clippy --workspace --all-targets` and `cargo test` before sending a change.
 - Every language file must have the same keys. A test checks it.
 - When a dependency changes, update `legal/licenses.json`. A test checks the versions.
 
