@@ -1010,5 +1010,6 @@
   "news_find": "Recherche dans les réglages",
   "news_find_text": "Elle trouve aussi le compte et les mots de passe enregistrés, et ne vide plus la page Profils",
   "news5_text": "Une petite version qui corrige l'installation de Lys depuis une autre application.",
+  "news_big_extensions": "Les grosses extensions, comme AdBlock, s'installent de façon plus fiable, et le message dit pourquoi quand l'une d'elles est refusée.",
   "news_silent": "Lys ne reste plus bloqué quand un lanceur d'applications l'installe ou le désinstalle sans ouvrir de fenêtre"
 }

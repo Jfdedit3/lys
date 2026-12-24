@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   schedule:
     - cron: "17 4 * * 1"
@@ -111,24 +110,59 @@ jobs:
         working-directory: server
         run: cargo audit
 
-  # A version tag (v0.2.0…) makes a draft release. Someone looks it over, adds the signed update.json, and
-  # publishes it by hand; until then nobody can download it.
+  # A new version in Cargo.toml, once on main, becomes a release. The copies that are installed find it from there, and
+  # only take it with the signature of `UPDATE_KEY`, the private half of assets/update-key.der.
   release:
-    name: Draft release
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [browser, server]
+    concurrency: release
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the tag is the version of Lys
-        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" = "$GITHUB_REF_NAME"
+      - name: Look for a new version
+        id: look
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          known=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$known"; then
+            echo "Lys $version is already released."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v8
+        if: steps.look.outputs.new
         with:
           name: lys-windows
           path: out
-      - name: Make the draft
+      - name: Sign the note of the update
+        if: steps.look.outputs.new
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "Lys ${GITHUB_REF_NAME#v}" --generate-notes
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+          VERSION: ${{ steps.look.outputs.version }}
+        run: |
+          if [ -z "$UPDATE_KEY" ]; then
+            echo "::error::The secret UPDATE_KEY is missing: Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          (cd out && sha256sum --check SHA256SUMS.txt)
+          hash=$(sha256sum out/Lys-setup.exe | cut -d' ' -f1)
+          printf 'Lys %s %s' "$VERSION" "$hash" > signed
+          openssl dgst -sha256 -sign <(printf '%s\n' "$UPDATE_KEY") -out signature signed
+          # Lys would refuse the signature of any other key.
+          openssl pkey -pubin -inform der -in assets/update-key.der -out public.pem
+          openssl dgst -sha256 -verify public.pem -signature signature signed
+          jq -n --arg version "$VERSION" --arg sha256 "$hash" --arg signature "$(base64 -w0 signature)" \
+            '{$version, $sha256, $signature}' > out/update.json
+      - name: Publish
+        if: steps.look.outputs.new
+        env:
+          VERSION: ${{ steps.look.outputs.version }}
+        run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Lys $VERSION" --generate-notes
