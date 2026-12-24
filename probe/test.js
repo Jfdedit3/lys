@@ -9,8 +9,9 @@ const now=async n=>{state=null;for(let i=0;i<20&&!state;i++)await wait(150);cons
 const shot=n=>ps('shot.ps1',n);
 (async()=>{await wait(1000);
 {const m=(x,y,c,...k)=>ps('mouse.ps1',x,y,c,...k);m(83,143,1);await wait(2500);m(600,426,1);await wait(1200);m(600,426,0,'127.0.0.1:8199/f.html~');await wait(3500);
-await now('ENG loaded');m(700,700,1);await wait(7000);shot('1-question');await now('ENG asked');m(700,700,0,'{DOWN}');await wait(400);shot('2-down');m(700,700,0,'{ENTER}');await wait(1500);await now('ENG after enter');shot('3-after');
-m(600,330,1);await wait(800);await now('ENG click');m(600,330,0,'f');await wait(1800);await now('ENG f full');shot('4-full');keys('{ESC}');await wait(1800);await now('ENG escape');shot('5-back');
+const note=()=>{const f=process.env.TEMP+'/lysnote.txt';console.log('ENG note',Date.now()%1000000,fs.existsSync(f)?fs.readFileSync(f,'utf8').split('\n').slice(-12).join(' // '):'none')};
+await wait(5000);await now('ENG loaded');note();shot('1-question');m(700,700,0,'{DOWN}');shot('2-down');m(700,700,0,'{ENTER}');await wait(1500);await now('ENG after enter');note();shot('3-after');
+m(600,330,1);await wait(800);await now('ENG click');m(600,330,0,'f');await wait(1800);await now('ENG f full');shot('4-full');m(600,330,0,'{ESC}');await wait(1800);await now('ENG escape');shot('5-back');
 m(600,330,0,'a');await wait(700);shot('5a-menu');m(600,330,0,'{TAB}{ENTER}');await wait(2500);await now('ENG anime');shot('5b-anime');
-keys('{F5}');await wait(6000);await now('ENG reloaded');shot('6-reload');m(393,25,1);await wait(1000);shot('7-site');
+m(600,330,0,'{F5}');await wait(6000);await now('ENG reloaded');shot('6-reload');m(393,25,1);await wait(1000);shot('7-site');note();
 }process.exit()})().catch(e=>{console.log('ERR',e);process.exit(1)});

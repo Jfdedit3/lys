@@ -262,7 +262,7 @@ const tests = {
     await p.press();
     await is('Lys is asked by a frame', () => told.includes('nav-anime'));
     await p.anime('fast');
-    const drawn = await p.frames()[1].waitForFunction(() => document.querySelector('lys-player')?.shadowRoot.querySelector('canvas:not(.off)')?.width === 640, null, { timeout: 5000 }).then(() => true, () => false);
+    const drawn = await p.frames()[1].waitForFunction(() => document.querySelector('lys-player')?.shadowRoot.querySelector('canvas:not(.off)')?.width === 640, null, { timeout: 15000 }).then(() => true, () => false);
     await is('and the frame draws', String(drawn));
   },
   async forbiddenVideo(p, is, gpu) {
@@ -316,14 +316,19 @@ const tests = {
       await p.goto(`http://127.0.0.1:${server.address().port}/${name}`);
       for (const f of p.frames()) await f.waitForFunction(() => [...document.querySelectorAll('video[autoplay]')].every(v => v.currentTime > 0));
       await p.waitForTimeout(500);
+      // Fewer pictures to draw. Lys gives up on a card that is too slow, as this one can be.
+      if (name.startsWith('anime')) for (const f of p.frames()) await f.evaluate(() => document.querySelectorAll('video').forEach(v => v.playbackRate = .25));
       const gpu = await p.evaluate(async () => !!await navigator.gpu?.requestAdapter());
-      await test(p, async (what, check) => say(await p.waitForFunction(check, null, { timeout: 5000 }).then(() => true, () => false), what), gpu);
+      await test(p, async (what, check) => say(await p.waitForFunction(check, null, { timeout: name.startsWith('anime') ? 15000 : 5000 }).then(() => true, () => false), what), gpu);
     } catch (e) { say(false, e.message); }
     await p.close();
   };
   // Two at a time: only one page has the focus of the browser, but each one believes that it does.
   const left = Object.entries(tests).filter(([name]) => process.argv.length < 3 || process.argv.includes(name));
-  await Promise.all([0, 1].map(async () => { while (left.length) await run(left.shift()); }));
+  // Those that draw go alone, as the processor does the work of the card.
+  const draws = left.filter(([name]) => name.startsWith('anime')), others = left.filter(x => !draws.includes(x));
+  await Promise.all([0, 1].map(async () => { while (others.length) await run(others.shift()); }));
+  for (const x of draws) await run(x);
   await browser.close();
   console.log(failed ? `${failed} failed` : 'All passed');
   process.exit(failed ? 1 : 0);
