@@ -1014,5 +1014,15 @@
   "news_find_text": "También encuentra la cuenta y las contraseñas guardadas, y ya no vacía la página Perfiles",
   "news5_text": "Una versión pequeña que corrige la instalación de Lys desde otra aplicación.",
   "news_big_extensions": "Las extensiones grandes, como AdBlock, se instalan de forma más fiable, y el mensaje dice por qué cuando una es rechazada.",
+  "news6_text": "Esta página conservaba el texto de una versión anterior. Esto es lo que cambian las últimas para los vídeos.",
+  "news_quality_text": "Un botón del reproductor muestra la calidad del vídeo y permite cambiarla cuando el sitio ofrece varias",
+  "news_double_text": "Un doble clic en el vídeo lo pone en pantalla completa, y otro sale de ella",
+  "news_bar_text": "Un botón de la barra de direcciones abre el reproductor en cuanto la página tiene un vídeo",
+  "news_video": "El vídeo correcto",
+  "news_video_text": "El reproductor abre la película, y ya no un anuncio pequeño o un tráiler oculto",
+  "news_subtitles": "Subtítulos",
+  "news_subtitles_text": "Los del sitio se muestran en el reproductor, encima de los controles",
+  "news_advert": "Anuncios",
+  "news_advert_text": "El botón del sitio para saltar el anuncio sigue visible en el reproductor",
   "news_silent": "Lys ya no se queda bloqueado cuando un lanzador de aplicaciones lo instala o desinstala sin abrir una ventana"
 }

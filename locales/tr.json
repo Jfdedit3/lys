@@ -1014,5 +1014,15 @@
   "news_find_text": "Hesabı ve kayıtlı parolaları da bulur ve Profiller sayfasını artık boşaltmaz",
   "news5_text": "Lys'in başka bir uygulamadan yüklenmesini düzelten küçük bir sürüm.",
   "news_big_extensions": "AdBlock gibi büyük uzantılar daha güvenilir kurulur ve biri reddedildiğinde ileti nedenini söyler.",
+  "news6_text": "Bu sayfada eski bir sürümün metni kalmıştı. Son sürümlerin videolar için getirdikleri şunlar.",
+  "news_quality_text": "Oynatıcıdaki bir düğme videonun kalitesini gösterir ve site birden fazlasını sunuyorsa değiştirir",
+  "news_double_text": "Videoya çift tıklamak tam ekranı açar, bir daha çift tıklamak kapatır",
+  "news_bar_text": "Sayfada video olduğunda adres çubuğundaki bir düğme oynatıcıyı açar",
+  "news_video": "Doğru video",
+  "news_video_text": "Oynatıcı artık küçük bir reklamı veya gizli bir fragmanı değil, filmi açar",
+  "news_subtitles": "Altyazılar",
+  "news_subtitles_text": "Sitenin altyazıları oynatıcıda, denetimlerin üstünde görünür",
+  "news_advert": "Reklamlar",
+  "news_advert_text": "Sitenin reklamı geçme düğmesi oynatıcıda görünür kalır",
   "news_silent": "Bir uygulama başlatıcısı Lys'i pencere açmadan yüklediğinde veya kaldırdığında Lys artık takılıp kalmıyor"
 }

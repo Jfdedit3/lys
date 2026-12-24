@@ -1014,5 +1014,15 @@
   "news_find_text": "Znajduje też konto i zapisane hasła oraz nie opróżnia już strony Profile",
   "news5_text": "Mała wersja, która naprawia instalowanie Lys z innej aplikacji.",
   "news_big_extensions": "Duże rozszerzenia, takie jak AdBlock, instalują się pewniej, a komunikat podaje powód, gdy któreś zostanie odrzucone.",
+  "news6_text": "Ta strona pokazywała jeszcze tekst starszej wersji. Oto, co ostatnie wersje zmieniają w filmach.",
+  "news_quality_text": "Przycisk odtwarzacza pokazuje jakość filmu i pozwala ją zmienić, gdy strona oferuje kilka",
+  "news_double_text": "Dwukrotne kliknięcie filmu włącza pełny ekran, a kolejne go wyłącza",
+  "news_bar_text": "Przycisk w pasku adresu otwiera odtwarzacz, gdy tylko na stronie jest film",
+  "news_video": "Właściwy film",
+  "news_video_text": "Odtwarzacz otwiera film, a nie małą reklamę lub ukryty zwiastun",
+  "news_subtitles": "Napisy",
+  "news_subtitles_text": "Napisy strony są widoczne w odtwarzaczu, nad przyciskami",
+  "news_advert": "Reklamy",
+  "news_advert_text": "Przycisk strony do pomijania reklamy pozostaje widoczny w odtwarzaczu",
   "news_silent": "Lys nie zawiesza się już, gdy program uruchamiający aplikacje instaluje go lub odinstalowuje bez otwierania okna"
 }

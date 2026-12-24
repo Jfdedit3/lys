@@ -1014,5 +1014,15 @@
   "news_find_text": "Elle trouve aussi le compte et les mots de passe enregistrés, et ne vide plus la page Profils",
   "news5_text": "Une petite version qui corrige l'installation de Lys depuis une autre application.",
   "news_big_extensions": "Les grosses extensions, comme AdBlock, s'installent de façon plus fiable, et le message dit pourquoi quand l'une d'elles est refusée.",
+  "news6_text": "Cette page avait gardé le texte d'une ancienne version. Voici ce que les dernières changent pour les vidéos.",
+  "news_quality_text": "Un bouton du lecteur affiche la qualité de la vidéo, et permet d'en changer quand le site en propose plusieurs",
+  "news_double_text": "Un double-clic sur la vidéo la met en plein écran, un autre en sort",
+  "news_bar_text": "Un bouton de la barre d'adresse ouvre le lecteur dès que la page contient une vidéo",
+  "news_video": "La bonne vidéo",
+  "news_video_text": "Le lecteur ouvre le film, et plus une petite publicité ou une bande-annonce cachée",
+  "news_subtitles": "Sous-titres",
+  "news_subtitles_text": "Ceux du site s'affichent dans le lecteur, au-dessus des commandes",
+  "news_advert": "Publicités",
+  "news_advert_text": "Le bouton du site pour passer la publicité reste visible dans le lecteur",
   "news_silent": "Lys ne reste plus bloqué quand un lanceur d'applications l'installe ou le désinstalle sans ouvrir de fenêtre"
 }

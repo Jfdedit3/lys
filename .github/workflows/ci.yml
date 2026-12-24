@@ -146,6 +146,14 @@ jobs:
           if grep -qxF "v$version" <<< "$known"; then
             echo "Lys $version is already released."
           else
+            # A version needs news of its own: those of the last one must still be there, below.
+            last=$(grep -m1 '^v' <<< "$known" || true)
+            for x in "$version" "${last#v}"; do
+              if [ -n "$x" ] && ! grep -qF "version:'$x'" pages/news.html; then
+                echo "::error::pages/news.html says nothing about Lys $x."
+                exit 1
+              fi
+            done
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/download-artifact@v8

@@ -1014,5 +1014,15 @@
   "news_find_text": "现在也能找到账户和已保存的密码，并且不再清空个人资料页面",
   "news5_text": "这是一个小版本，修复了从其他应用安装 Lys 的问题。",
   "news_big_extensions": "AdBlock 等大型扩展程序的安装更加可靠，被拒绝时消息会说明原因。",
+  "news6_text": "此页面之前仍显示旧版本的说明。以下是最近几个版本对视频的改进。",
+  "news_quality_text": "播放器中的按钮会显示视频画质，网站提供多种画质时可以切换",
+  "news_double_text": "双击视频进入全屏，再次双击退出",
+  "news_bar_text": "页面中有视频时，可通过地址栏中的按钮打开播放器",
+  "news_video": "正确的视频",
+  "news_video_text": "播放器会打开正片，而不再是小广告或隐藏的预告片",
+  "news_subtitles": "字幕",
+  "news_subtitles_text": "网站的字幕会显示在播放器中，位于控制按钮上方",
+  "news_advert": "广告",
+  "news_advert_text": "网站的跳过广告按钮在播放器中保持可见",
   "news_silent": "应用启动器在不打开窗口的情况下安装或卸载 Lys 时，不会再卡住"
 }

@@ -1014,5 +1014,15 @@
   "news_find_text": "Sie findet auch das Konto und die gespeicherten Passwörter und leert die Seite Profile nicht mehr",
   "news5_text": "Eine kleine Version, die die Installation von Lys aus einer anderen App korrigiert.",
   "news_big_extensions": "Große Erweiterungen wie AdBlock lassen sich zuverlässiger installieren, und die Meldung nennt den Grund, wenn eine abgelehnt wird.",
+  "news6_text": "Diese Seite zeigte noch den Text einer älteren Version. Das ändern die letzten Versionen bei Videos.",
+  "news_quality_text": "Eine Taste im Player zeigt die Qualität des Videos und ändert sie, wenn die Website mehrere anbietet",
+  "news_double_text": "Ein Doppelklick auf das Video öffnet das Vollbild, ein weiterer beendet es",
+  "news_bar_text": "Eine Taste in der Adressleiste öffnet den Player, sobald die Seite ein Video enthält",
+  "news_video": "Das richtige Video",
+  "news_video_text": "Der Player öffnet den Film und nicht mehr eine kleine Werbung oder einen versteckten Trailer",
+  "news_subtitles": "Untertitel",
+  "news_subtitles_text": "Die Untertitel der Website erscheinen im Player, über den Bedienelementen",
+  "news_advert": "Werbung",
+  "news_advert_text": "Die Taste der Website zum Überspringen der Werbung bleibt im Player sichtbar",
   "news_silent": "Lys bleibt nicht mehr hängen, wenn ein App-Launcher es ohne Fenster installiert oder deinstalliert"
 }
