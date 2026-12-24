@@ -15,6 +15,9 @@ public static string All(){var r=new List<string>();EnumWindows((h,l)=>{var s=ne
 '@ }
 Remove-Item 'HKCU:\Control Panel\NotifyIconSettings\*' -Recurse -ErrorAction SilentlyContinue
 $p = Start-Process target/debug/lys.exe -ArgumentList '--profile',$prof -PassThru
+Start-Sleep 20; $p.Refresh(); [void]$p.CloseMainWindow(); Start-Sleep 9
+Write-Host "ENG $mode first: gone $($p.HasExited) view processes $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count) list $((Get-Content "$prof\extensions.json" -Raw | ConvertFrom-Json).Count)"
+$p = Start-Process target/debug/lys.exe -ArgumentList '--profile',$prof -PassThru
 Start-Sleep 22
 $view = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Id
 Write-Host "ENG $mode view processes: $($view.Count) windows: $([W.T]::All())"
