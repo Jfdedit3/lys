@@ -36,6 +36,7 @@ const pages = {
   anime: video('style="object-fit:contain"'),
   animeFrame: frame('one'),
   // Another site that does not let its video be read.
+  protectedVideo: `${video()}`,
   forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
   hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
@@ -274,6 +275,25 @@ const tests = {
     await is(`and the frame draws ${state}`, String(drawn));
     const apart = drawn && await p.frames()[1].evaluate(async () => { v.pause(); await new Promise(r => setTimeout(r, 700)); return compare(); });
     await is(`the picture of the video (${apart})`, String(apart > .05 && apart < 4));
+  },
+  async protectedVideo(p, is, gpu) {
+    if (!gpu) return;
+    const protect = () => navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] }])
+      .then(x => x.createMediaKeys()).then(k => v.setMediaKeys(k));
+    const says = () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && x.querySelector('.menu').hidden && x.querySelector('.said').textContent.startsWith('Protected by the site');
+    };
+    await p.press();
+    // The choice made before on the site.
+    await p.evaluate(protect);
+    await p.anime('fast');
+    await is('no picture is put over a protected video', says);
+    await p.keyboard.press('Escape');
+    await p.press();
+    await p.keyboard.press('a');
+    await is('and the button says why', says);
+    await is('it still plays', () => !v.paused);
   },
   async forbiddenVideo(p, is, gpu) {
     if (!gpu) return;

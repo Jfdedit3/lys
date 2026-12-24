@@ -380,7 +380,7 @@
   const SHOW=`@group(0) @binding(0) var s:sampler;@group(0) @binding(1) var t:texture_2d<f32>;struct O{@builtin(position) p:vec4f,@location(0) u:vec2f}
     @vertex fn v(@builtin(vertex_index) i:u32)->O{let u=vec2f(f32((i<<1)&2),f32(i&2));return O(vec4f(u.x*2-1,1-u.y*2,0,1),u);}
     @fragment fn f(o:O)->@location(0) vec4f{return textureSampleBaseClampToEdge(t,s,o.u);}`;
-  // `fail` gets `slow`, or nothing when this video cannot be read: a site may forbid it, and so do protected films.
+  // `fail` gets `slow`, `protected`, or nothing when this video cannot be read: a site may forbid it.
   const animate=(v,graph,canvas,fail)=>{
     const between=new OffscreenCanvas(1,1).getContext('2d',{alpha:false});
     let over=false,frame=0,busy=false,missed=false,width=0,height=0,textures=[],draw=null,errors=0,seen=0,late=0,last=performance.now();
@@ -446,6 +446,8 @@
         if(over)return;
         arm();
         last=performance.now();
+        // Its pictures would all be black, without an error. The keys can come after the start.
+        if(v.mediaKeys)return quit('protected');
         if(!v.videoWidth||v.readyState<2)return;
         // More than this has no use for it, and would ask too much of the card.
         if(v.videoWidth>1920||v.videoHeight>1200)return quit();
@@ -517,7 +519,7 @@
     const {host,root:inside}=box(),stop=new AbortController,on=(target,name,f,more)=>target.addEventListener(name,f,{signal:stop.signal,...more});
     const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'}),title=el('span',{class:'title'}),words=el('span'),subtitles=el('div',{class:'subtitles',hidden:''},words);
     let quiet=0,idle=0,dragging=false;
-    const say=text=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),700)};
+    const say=(text,ms=700)=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),ms)};
     const isLive=()=>!Number.isFinite(v.duration);
     const toggle=()=>{if(v.paused)play.call(v).catch(()=>{});else v.pause()};
     const jump=s=>{if(isLive())return;v.currentTime=Math.min(Math.max(v.currentTime+s,0),v.duration);say((s>0?'+':'−')+Math.abs(s)+' s')};
@@ -591,7 +593,8 @@
     const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
     let canvas=null,stopAnime=()=>{};
     const chooseAnime=()=>{
-      if(!navigator.gpu)return say(T.player_anime_none);
+      if(!navigator.gpu)return say(T.player_anime_none,3000);
+      if(v.mediaKeys)return say(T.player_anime_protected,3000);
       if(closes(anime))return;
       showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{say(name);askAnime(x)}]));
     };
@@ -606,7 +609,7 @@
       anime.setAttribute('aria-pressed',true);
       stopAnime=animate(v,graph,canvas,why=>{
         // Not asked again on this page. The choice stays for the next one.
-        animeMode='off';applyAnime();say(T[why==='slow'?'player_anime_slow':'player_anime_none']);
+        animeMode='off';applyAnime();say(T['player_anime_'+(why||'none')],3000);
       });
     };
     slower.replaceChildren('−');faster.replaceChildren('+');
