@@ -13,5 +13,5 @@ jobs:
       - run: |
           npm install --no-save --no-package-lock playwright-core@1.66.1
           google-chrome --version
-          node tests/player/test.js animeFrame || true
-          echo ONE PROCESS; sed -i "s/'--ignore-gpu-blocklist'/'--ignore-gpu-blocklist','--disable-site-isolation-trials','--disable-features=IsolateOrigins,site-per-process'/" tests/player/test.js; node tests/player/test.js animeFrame || true
+          cp tests/player/plain.js plain.js; node plain.js || true
+          node tests/player/test.js

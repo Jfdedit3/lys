@@ -61,6 +61,34 @@ const covers = e => {
   return !!x && !e.matches(':popover-open') && ['left', 'top', 'width', 'height'].every(k => Math.abs(x[k] - y[k]) < 1.5);
 };
 let failed = 0;
+// The emulated card of a machine without a screen loses its device as soon as any canvas of WebGPU shows. So what would
+// show is drawn to a texture, which can also be read back.
+const aside = () => {
+  let device, target;
+  const { configure } = GPUCanvasContext.prototype;
+  GPUCanvasContext.prototype.configure = function (x) { device = x.device; target = null; return configure.call(this, x); };
+  GPUCanvasContext.prototype.getCurrentTexture = function () {
+    const { width, height } = this.canvas;
+    if (target?.width !== width) target = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 | 1 });
+    return target;
+  };
+  // Mean difference with the video, from 0 to 255, and whether it is the very same.
+  self.compare = async () => {
+    const { width, height } = target, row = Math.ceil(width * 4 / 256) * 256;
+    const buffer = device.createBuffer({ size: row * height, usage: 1 | 8 }), encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: row }, [width, height]);
+    device.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(1);
+    const mine = new Uint8Array(buffer.getMappedRange()), swap = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra');
+    const c = new OffscreenCanvas(width, height).getContext('2d');
+    c.drawImage(v, 0, 0, width, height);
+    const { data } = c.getImageData(0, 0, width, height);
+    let sum = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++)
+      sum += Math.abs(mine[y * row + x * 4 + (swap ? 2 - k : k)] - data[(y * width + x) * 4 + k]);
+    return sum / (width * height * 3);
+  };
+};
 const tests = {
   async one(p, is) {
     await is('Lys is told of the video', () => told.at(-1) === 'nav-video1');
@@ -203,33 +231,7 @@ const tests = {
     await is('Lys is asked for the choice of the site', () => told.includes('nav-anime'));
     await p.evaluate(() => dispatchEvent(new CustomEvent('lys-player-anime', { detail: { mode: 'off', graph: null } })));
     await p.mouse.click(300, 200);
-    // A machine without a screen shows no canvas of WebGPU, so what would show is drawn to a texture and read back.
-    await p.evaluate(() => {
-      let device, target;
-      const { configure } = GPUCanvasContext.prototype;
-      GPUCanvasContext.prototype.configure = function (x) { device = x.device; target = null; return configure.call(this, x); };
-      GPUCanvasContext.prototype.getCurrentTexture = function () {
-        const { width, height } = this.canvas;
-        if (target?.width !== width) target = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 | 1 });
-        return target;
-      };
-      // Mean difference with the video, from 0 to 255, and whether it is the very same.
-      self.compare = async () => {
-        const { width, height } = target, row = Math.ceil(width * 4 / 256) * 256;
-        const buffer = device.createBuffer({ size: row * height, usage: 1 | 8 }), encoder = device.createCommandEncoder();
-        encoder.copyTextureToBuffer({ texture: target }, { buffer, bytesPerRow: row }, [width, height]);
-        device.queue.submit([encoder.finish()]);
-        await buffer.mapAsync(1);
-        const mine = new Uint8Array(buffer.getMappedRange()), swap = navigator.gpu.getPreferredCanvasFormat().startsWith('bgra');
-        const c = new OffscreenCanvas(width, height).getContext('2d');
-        c.drawImage(v, 0, 0, width, height);
-        const { data } = c.getImageData(0, 0, width, height);
-        let sum = 0;
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++)
-          sum += Math.abs(mine[y * row + x * 4 + (swap ? 2 - k : k)] - data[(y * width + x) * 4 + k]);
-        return sum / (width * height * 3);
-      };
-    });
+    await p.evaluate(aside);
     const same = async mode => {
       await p.evaluate(() => v.pause());
       await p.waitForTimeout(700);
@@ -260,6 +262,7 @@ const tests = {
   },
   async animeFrame(p, is, gpu) {
     if (!gpu) return;
+    await p.frames()[1].evaluate(aside);
     await p.press();
     await is('Lys is asked by a frame', () => told.includes('nav-anime'));
     await p.anime('fast');
@@ -269,6 +272,8 @@ const tests = {
       return JSON.stringify([c && [c.width, c.className], s?.querySelector('.said').textContent, !!await navigator.gpu?.requestAdapter(), v.paused, v.currentTime, document.visibilityState]);
     });
     await is(`and the frame draws ${state}`, String(drawn));
+    const apart = drawn && await p.frames()[1].evaluate(async () => { v.pause(); await new Promise(r => setTimeout(r, 700)); return compare(); });
+    await is(`the picture of the video (${apart})`, String(apart > .05 && apart < 4));
   },
   async forbiddenVideo(p, is, gpu) {
     if (!gpu) return;
@@ -299,7 +304,6 @@ const tests = {
   const run = async ([name, test]) => {
     const p = await browser.newPage({ viewport: { width: 1100, height: 700 } });
     const say = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', `${name}: ${what}`); if (!ok) failed++; };
-    p.on('console', m => m.text().startsWith('WHY') && console.log(m.text().slice(0, 400)));
     p.on('pageerror', e => say(false, e.message));
     p.replace = on => p.evaluate(on => { dispatchEvent(new CustomEvent('lys-player-replace', { detail: on })); }, on);
     // The answer of Lys to the last question.
