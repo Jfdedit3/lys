@@ -41,7 +41,7 @@ pub(super) fn group_of(z: Zone) -> Option<usize> {
         Zone::Menu | Zone::ToggleSidebar | Zone::Settings | Zone::Pinned(_) | Zone::NewTab | Zone::Tab(_) => 0,
         Zone::Folder(_) | Zone::ClearTabs | Zone::Space(_) | Zone::Edge => 0,
         Zone::Back | Zone::Forward | Zone::Reload | Zone::Address | Zone::Site | Zone::Logins | Zone::Shield => 1,
-        Zone::Zoom | Zone::Float => 1,
+        Zone::Zoom | Zone::Float | Zone::Video => 1,
         Zone::Star | Zone::Install | Zone::Extension(_) | Zone::MoreExtensions | Zone::Downloads => 1,
         Zone::Split | Zone::OpenInMain | Zone::Tool(_) | Zone::PlayerMenu => 1,
         Zone::WebPanel(_) | Zone::Player | Zone::PlayerKey(_) => 0,
@@ -383,6 +383,7 @@ impl App {
             Zone::Logins => Action::OpenLogins,
             Zone::Zoom => Action::TogglePopover(PopoverKind::Zoom),
             Zone::Float => Action::Tool(Tool::Float),
+            Zone::Video => Action::Tool(Tool::Player),
             Zone::Install => Action::GetExtension,
             Zone::Extension(i) => Action::OpenExtension(i),
             Zone::MoreExtensions => Action::TogglePopover(PopoverKind::Extensions),
@@ -534,6 +535,7 @@ impl App {
                 return format!("{}, {} %", t("zoom"), (zoom * 100.0).round());
             }
             Zone::Float => "float_video",
+            Zone::Video => "video_player",
             Zone::Shield => "blocker",
             Zone::Star => "add_favorite",
             Zone::Install => return self.install_label(),

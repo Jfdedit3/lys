@@ -50,7 +50,7 @@ impl Tool {
             Tool::Reader => ("reader", "\u{E736}"),
             Tool::Speak => ("read_aloud", "\u{E767}"),
             Tool::Translate => ("translate_page", "\u{F2B7}"),
-            Tool::Player => ("video_player", "\u{E714}"),
+            Tool::Player => ("video_player", VIDEO_GLYPH),
             Tool::Float => ("float_video", FLOAT_GLYPH),
             Tool::ShootVisible => ("shoot_visible", "\u{E7F4}"),
             Tool::ShootFull => ("shoot_full", "\u{E7C3}"),
@@ -72,6 +72,7 @@ impl Tool {
         }
     }
 }
+pub(super) const VIDEO_GLYPH: &str = "\u{E714}";
 pub(super) const FLOAT_GLYPH: &str = "\u{E8A7}";
 const INSPECT_GLYPH: &str = "\u{EC7A}";
 /// The same steps as other browsers.
