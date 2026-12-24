@@ -24,7 +24,8 @@ fn probe() {
         let h: HWND = CreateWindowExW(WINDOW_EX_STYLE(0), w!("Static"), None, WS_OVERLAPPEDWINDOW, 0, 0, 500, 500, None, None, None, None).unwrap();
         let (tx, rx) = mpsc::channel();
         env.CreateCoreWebView2Controller(h, &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |r, c| { println!("controller {r:?}"); let _ = tx.send(c.unwrap()); Ok(()) }))).unwrap();
-        let web = wait_with_pump(rx).unwrap().CoreWebView2().unwrap();
+        let controller = wait_with_pump(rx).unwrap();
+        let web = controller.CoreWebView2().unwrap();
         let p: ICoreWebView2Profile7 = web.cast::<ICoreWebView2_13>().unwrap().Profile().unwrap().cast().unwrap();
         for (name, id) in [
             ("adblock", "gighmmpiobklfepjocnamgkkbiglidom"),
