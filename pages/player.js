@@ -19,7 +19,7 @@
     video[${MARK}]::backdrop{background:#000}`);
   const look=sheet(`:host{all:initial!important}
     *{box-sizing:border-box}
-    button{all:unset;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
+    button{all:unset;box-sizing:border-box;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
     button:hover{background:#ffffff26}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:1px}
     svg{width:20px;height:20px;fill:currentColor;pointer-events:none}
     [hidden]{display:none!important}
