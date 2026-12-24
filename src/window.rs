@@ -1938,6 +1938,11 @@ unsafe extern "system" fn popover_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) 
                 post_to(h, Event::PopoverKey(wp.0 as u16));
                 return handled;
             }
+            WM_MOUSEWHEEL => {
+                let d = (wp.0 >> 16) as i16 as f32;
+                with_app(h, |a| a.scroll_popover(d * 0.64));
+                return handled;
+            }
             WM_ACTIVATE if wp.0 & 0xffff == 0 => post_to(h, Event::PopoverDismissed),
             WM_MOUSEMOVE | WM_LBUTTONUP => {
                 post_to(h, Event::PopoverMouse(mouse_pos(h, lp), m == WM_LBUTTONUP));

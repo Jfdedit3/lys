@@ -254,6 +254,8 @@ const tests = {
       return ['left', 'top', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1.5);
     });
     await same('fast');
+    const clear = on => p.waitForFunction(on => getComputedStyle(v).opacity === (on ? '1' : '0'), on, { timeout: 5000 }).then(() => true, () => false);
+    await is('only the drawn picture goes to the screen', String(await clear(false)));
     for (const mode of ['a', 'b', 'c']) {
       await p.choose(mode, `Mode ${mode.toUpperCase()}`);
       await is('mode ' + mode, drawn);
@@ -268,12 +270,14 @@ const tests = {
     });
     await p.press();
     await is('it stays when the window is filled', drawn);
+    await is('still alone', String(await clear(false)));
     await is('without a new start', () => made === 0);
     await p.setViewportSize({ width: 400, height: 300 });
     await is('it is not larger than it shows', () => document.querySelector('lys-player').shadowRoot.querySelector('canvas:not(.off)')?.width === 400);
     await p.setViewportSize({ width: 1100, height: 700 });
     await p.choose('off', 'Off');
     await is('and goes away', () => !document.querySelector('lys-player').shadowRoot.querySelector('canvas'));
+    await is('the video shows again', String(await clear(true)));
   },
   async animeFrame(p, is, gpu) {
     if (!gpu) return;

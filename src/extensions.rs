@@ -14,6 +14,8 @@ use windows::{Win32::System::Com::Urlmon::URLDownloadToFileW, core::HSTRING};
 pub const STORE_URL: &str = "https://chromewebstore.google.com/category/extensions";
 const CHROME_STORE: &str = "https://clients2.google.com/service/update2/crx";
 const EDGE_STORE: &str = "https://edge.microsoft.com/extensionwebstorebase/v1/crx";
+/// "Edge relevant text changes", a part of Edge that shows among its extensions.
+const EDGE_PART: &str = "jmjflgjpcpepeafmmgdpfkogkghcpiha";
 const FILE: &str = "extensions.json";
 /// File added to a waiting version when the user accepts it.
 const ALLOWED: &str = "lys-allowed";
@@ -67,7 +69,7 @@ pub fn found<'a>(profiles: impl Iterator<Item = (&'static str, &'a Path)>, langu
     for (browser, profile) in profiles {
         for e in fs::read_dir(profile.join("Extensions")).into_iter().flatten().flatten() {
             let id = e.file_name().to_string_lossy().into_owned();
-            if !is_id(&id) || v.iter().any(|x| x.id == id) {
+            if !is_id(&id) || id == EDGE_PART || v.iter().any(|x| x.id == id) {
                 continue;
             }
             // Each version has its folder, such as `1.10.2_0`.

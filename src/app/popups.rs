@@ -196,6 +196,8 @@ pub struct Popover {
     pub(super) point: (f32, f32),
     closed: Option<(PopoverKind, Instant)>,
     opened: Option<Instant>,
+    /// How far a list that is longer than the window has moved up.
+    scroll: f32,
 }
 impl Popover {
     pub fn is_open(&self, k: PopoverKind) -> bool {
@@ -204,8 +206,12 @@ impl Popover {
     pub fn is_any_open(&self) -> bool {
         self.open.is_some()
     }
+    /// Of all the entries, seen or not.
+    fn height(&self) -> f32 {
+        self.items.iter().map(Item::height).sum::<f32>() + 12.0
+    }
     fn at(&self, y: f32) -> Option<usize> {
-        let mut top = 6.0;
+        let mut top = 6.0 - self.scroll;
         for (i, x) in self.items.iter().enumerate() {
             if y >= top && y < top + x.height() {
                 return x.is_usable().then_some(i);
@@ -684,6 +690,7 @@ impl App {
         }
         self.popover.opened = Some(Instant::now());
         self.popover.selected = None;
+        self.popover.scroll = 0.0;
         self.popover_motion = Motion::default();
         self.fill_popover();
         if let Some(a) = self.popover_rect() {
@@ -758,21 +765,26 @@ impl App {
             }
         })
     }
+    /// A list that does not fit in the window scrolls.
     fn popover_rect(&self) -> Option<R> {
+        let a = self.whole_popover_rect()?;
+        Some(R { bottom: a.bottom.min(self.size().1 - 8.0).max(a.top + BAR_ROW), ..a })
+    }
+    fn whole_popover_rect(&self) -> Option<R> {
         if self.popover.is_open(PopoverKind::Recent) {
             let (a, w) = (self.area(), POPOVER_WIDTH + 60.0);
-            let h = self.popover.items.iter().map(Item::height).sum::<f32>() + 12.0;
+            let h = self.popover.height();
             let (x, y) = ((a.left + a.right - w) / 2.0, (a.top + a.bottom - h) / 2.0);
             return Some(r(x, y.max(a.top + 8.0), w, h));
         }
         let width = self.popover_width();
         let room = self.size();
         if self.popover.is_open(PopoverKind::Question) {
-            let h = self.popover.items.iter().map(Item::height).sum::<f32>() + 12.0;
+            let h = self.popover.height();
             return Some(r((room.0 - width) / 2.0, ((room.1 - h) / 2.0).max(8.0), width, h));
         }
         if self.popover.is_open(PopoverKind::Page) {
-            let h = self.popover.items.iter().map(Item::height).sum::<f32>() + 12.0;
+            let h = self.popover.height();
             let (x, y) = self.popover.point;
             return Some(r(x.min(room.0 - width - 8.0).max(8.0), y.min(room.1 - h - 8.0).max(8.0), width, h));
         }
@@ -792,7 +804,7 @@ impl App {
             }
             _ => (a.right - width).max(8.0),
         };
-        let h = self.popover.items.iter().map(Item::height).sum::<f32>() + 12.0;
+        let h = self.popover.height();
         // At the bottom of the window, it opens upwards.
         let below = a.bottom + 4.0;
         let y = if below + h > self.size().1 && a.top - h > 12.0 { a.top - 4.0 - h } else { below };
@@ -1176,6 +1188,7 @@ impl App {
     fn swap_items(&mut self, v: Vec<Item>) {
         self.popover.items = v;
         self.popover.selected = None;
+        self.popover.scroll = 0.0;
         self.popover_motion = Motion::default();
         if let Some(a) = self.popover_rect() {
             window::place_popover(self, a);
@@ -1203,8 +1216,27 @@ impl App {
             (9 | 40, i) if n > 0 => self.popover.selected = Some(usable[i.map_or(0, |i| (i + 1) % n)]),
             _ => {}
         }
+        if let Some(i) = self.popover.selected {
+            let top = self.popover.items.iter().take(i).map(Item::height).sum::<f32>();
+            let room = self.popover_room();
+            let bottom = top + self.popover.items[i].height() + 12.0;
+            self.popover.scroll = self.popover.scroll.min(top).max(bottom - room).max(0.0);
+        }
         redraw(self.popover_hwnd);
         window::announce(self.popover_hwnd);
+    }
+    /// The height that shows.
+    fn popover_room(&self) -> f32 {
+        self.popover_rect().map_or(0.0, |a| a.bottom - a.top)
+    }
+    pub fn scroll_popover(&mut self, by: f32) {
+        let most = (self.popover.height() - self.popover_room()).max(0.0);
+        let to = (self.popover.scroll - by).clamp(0.0, most);
+        if to != self.popover.scroll {
+            self.popover.scroll = to;
+            self.popover.selected = None;
+            redraw(self.popover_hwnd);
+        }
     }
     /// The list stays open, so that several can be changed.
     fn press_star(&mut self, i: usize) {
@@ -1232,6 +1264,7 @@ impl App {
             self.popover_canvas = self.d.canvas(self.popover_hwnd, self.dpi, false).ok();
         }
         let (c, d, width) = (self.theme(), &self.d, self.popover_width());
+        let (scroll, room, whole) = (self.popover.scroll, self.popover_room(), self.popover.height());
         let Some(tl) = &self.popover_canvas else { return };
         for id in self.popover.items.iter().filter_map(|x| x.extension.as_ref()) {
             if !self.popover_icons.contains_key(id) {
@@ -1245,7 +1278,7 @@ impl App {
         let row = |y: f32, h: f32| r(6.0, y, width - 12.0, h - 2.0);
         if let Some((i, h)) = self.popover.selected.and_then(|i| Some((i, self.popover.items.get(i)?.height))) {
             let y = 6.0 + self.popover.items.iter().take(i).map(Item::height).sum::<f32>();
-            let y = m.ease(Key::Row, y, y, QUICK);
+            let y = m.ease(Key::Row, y, y, QUICK) - scroll;
             tl.fill(row(y, h), 8.0, fade(c.surface, m.switch(Key::Hover(Zone::Menu), true, QUICK)));
             if self.contrast.is_some() {
                 tl.outline(row(y, h), 8.0, 2.0, c.accent);
@@ -1254,7 +1287,7 @@ impl App {
         // Entries come down from the button.
         let open = m.switch(Key::Open, true, SMOOTH);
         tl.opacity(open);
-        let mut y = 6.0 - 10.0 * (1.0 - open);
+        let mut y = 6.0 - 10.0 * (1.0 - open) - scroll;
         for x in &self.popover.items {
             if matches!(x.target, Target::Separator) {
                 tl.line(14.0, width - 14.0, y + 5.5, c.surface);
@@ -1276,6 +1309,10 @@ impl App {
             }
             y += x.height();
         }
+        if whole > room + 1.0 {
+            let (part, top) = (room / whole, 4.0 + scroll / whole * (room - 8.0));
+            tl.fill(r(width - 5.0, top, 3.0, (room - 8.0) * part), 1.5, c.muted);
+        }
         if self.contrast.is_some() {
             tl.frame(c.ink);
         }
@@ -1291,7 +1328,7 @@ impl App {
 impl App {
     pub(super) fn popover_nodes(&self) -> Vec<Node> {
         let width = self.popover_width();
-        let mut y = 6.0;
+        let mut y = 6.0 - self.popover.scroll;
         let mut v = vec![];
         for (i, x) in self.popover.items.iter().enumerate() {
             if !matches!(x.target, Target::Separator) {
