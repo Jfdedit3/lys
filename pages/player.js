@@ -64,7 +64,7 @@
     canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none}canvas.off{visibility:hidden}
     .row [aria-pressed=true]{background:#ffffff33}
     .inline{position:absolute}.inline .top,.inline .bottom{padding:8px 12px}.inline .menu{bottom:52px;right:12px;max-height:calc(100% - 60px)}
-    @container(max-width:700px){.anime{display:none}}
+    @container(max-width:500px){.anime{display:none}}
     @container(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
     @container(max-width:560px){.time{display:none}}@container(max-width:400px){.jump{display:none}}`);
   const ICONS={
@@ -502,6 +502,8 @@
     else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>{});
     else askFull?.();
   };
+  // The video that filled the screen from its place in the page, to which the keys then return.
+  let back=null;
   // Told when the player closes.
   let ends=[];
   // `inline` puts it in the page, over the player of the site. `once` closes it with the full screen.
@@ -527,7 +529,7 @@
     };
     const fill=()=>{
       if(!inline||document.fullscreenElement)return full();
-      open(v,false,document.fullscreenEnabled);full();
+      open(v,false,document.fullscreenEnabled);full();back=v;
     };
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
@@ -776,6 +778,7 @@
     },{capture:true});
     for(const name of ['keyup','keypress'])on(window,name,e=>e.isTrusted&&(!inline||inside.activeElement)&&e.stopImmediatePropagation(),{capture:true});
     refresh();if(!inline)wake();
+    else{if(back===v)player.focus({preventScroll:true});back=null}
     // The choice that the user made on this site before.
     if(animeMode!==undefined)applyAnime();else if(navigator.gpu)askAnime('');
     return true;

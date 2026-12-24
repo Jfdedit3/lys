@@ -158,6 +158,7 @@ const tests = {
     await p.keyboard.press('Escape');
     await is('escape goes back to the page', () => !document.fullscreenElement && !v.matches(':popover-open'));
     await is('still in place', `(${covers})(place)`);
+    await is('with the keys', () => document.querySelector('lys-player')?.shadowRoot.activeElement);
     await p.press();
     await is('the button of the address bar still fills the window', () => v.matches(':popover-open'));
     await p.keyboard.press('Escape');
@@ -263,7 +264,11 @@ const tests = {
     await is('Lys is asked by a frame', () => told.includes('nav-anime'));
     await p.anime('fast');
     const drawn = await p.frames()[1].waitForFunction(() => document.querySelector('lys-player')?.shadowRoot.querySelector('canvas:not(.off)')?.width === 640, null, { timeout: 15000 }).then(() => true, () => false);
-    await is('and the frame draws', String(drawn));
+    const state = await p.frames()[1].evaluate(async () => {
+      const { shadowRoot: s } = document.querySelector('lys-player') || {}, c = s?.querySelector('canvas');
+      return JSON.stringify([c && [c.width, c.className], s?.querySelector('.said').textContent, !!await navigator.gpu?.requestAdapter(), v.paused, v.currentTime, document.visibilityState]);
+    });
+    await is(`and the frame draws ${state}`, String(drawn));
   },
   async forbiddenVideo(p, is, gpu) {
     if (!gpu) return;
