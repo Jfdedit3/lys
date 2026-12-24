@@ -48,6 +48,8 @@
     input{appearance:none;height:18px;margin:0;background:none;cursor:pointer;--part:0%}
     input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--part),#ffffff4d var(--part))}
     input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#fff}
+    .menu{position:absolute;right:18px;bottom:62px;display:flex;flex-direction:column;min-width:130px;max-height:calc(100% - 80px);overflow:auto;padding:6px;border-radius:12px;background:#1b181df2;box-shadow:0 4px 20px #000a}
+    .menu button{flex:none;height:34px;padding:0 14px;justify-content:start}.menu [aria-checked=true]{background:#ffffff33}
     .seek{width:100%}.volume{width:90px}
     .player.idle{cursor:none}.idle .top,.idle .bottom{opacity:0;pointer-events:none}
     @media(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
@@ -143,6 +145,90 @@
   },{capture:true,passive:true});
   addEventListener('scroll',()=>offered&&hide(),{capture:true,passive:true});
 
+  // Quality. Only the player of the site can change it, so each of the usual ones is asked in its own way. The answer
+  // holds the choices, the one in use, and how to change it. `null` stands for the automatic choice.
+  const streams=new WeakMap;
+  // hls.js does not say which video it feeds, so it is noted when it takes one.
+  const followHls=H=>{
+    const p=H?.prototype,attach=p?.attachMedia;
+    if(typeof attach!=='function'||p[ONCE])return;
+    Object.defineProperty(p,ONCE,{value:true});
+    p.attachMedia=function(x){const v=x?.media||x;if(v instanceof HTMLMediaElement)streams.set(v,this);return Reflect.apply(attach,this,arguments)};
+  };
+  try{
+    let H=self.Hls;
+    followHls(H);
+    Object.defineProperty(self,'Hls',{configurable:true,enumerable:true,get:()=>H,set:x=>{H=x;try{followHls(x)}catch{}}});
+  }catch{}
+  // A film is often cut above and below: 1920 by 800 is still called 1080p.
+  const nameOf=(w,h)=>{
+    if(!h)return '';
+    const n=w>h?Math.max(h,Math.round(w*9/16)):h,usual=[144,240,360,480,540,720,1080,1440,2160,4320].find(x=>Math.abs(x-n)<=x*.04);
+    return (usual||n)+'p';
+  };
+  const QUALITIES=[
+    v=>{
+      const p=v.closest('.html5-video-player');
+      if(typeof p?.getAvailableQualityLevels!=='function'||typeof p.setPlaybackQualityRange!=='function')return;
+      const names={highres:'4320p',hd2880:'2880p',hd2160:'2160p',hd1440:'1440p',hd1080:'1080p',hd720:'720p',large:'480p',medium:'360p',small:'240p',tiny:'144p'};
+      const list=p.getAvailableQualityLevels().filter(x=>names[x]).map(x=>({id:x,name:names[x]}));
+      const now=p.getPreferredQuality?.();
+      return {list,now:names[now]?now:null,set:x=>p.setPlaybackQualityRange(x||'auto',x||'auto')};
+    },
+    v=>{
+      const h=streams.get(v);
+      if(!h?.levels?.length)return;
+      const list=h.levels.map((x,i)=>({id:i,name:nameOf(x.width,x.height)||x.name||Math.round(x.bitrate/1000)+' kb/s',rate:x.bitrate}));
+      return {list,now:h.autoLevelEnabled?null:h.loadLevel,set:x=>h.nextLevel=x??-1};
+    },
+    v=>{
+      if(typeof self.jwplayer!=='function')return;
+      for(let i=0;i<8;i++){
+        const p=self.jwplayer(i);
+        if(typeof p?.getQualityLevels!=='function')return;
+        if(!p.getContainer?.()?.contains(v))continue;
+        const all=(p.getQualityLevels()||[]).map((x,i)=>({id:i,name:x.label||nameOf(x.width,x.height),auto:/^auto/i.test(x.label)}));
+        const auto=all.find(x=>x.auto),now=p.getCurrentQuality();
+        return {list:all.filter(x=>!x.auto),now:auto&&now===auto.id?null:now,fixed:!auto,set:x=>p.setCurrentQuality(x??auto.id)};
+      }
+    },
+    v=>{
+      const p=Object.values(self.videojs?.getPlayers?.()||{}).find(p=>p?.el?.()?.contains(v)),tech=p?.tech?.(true);
+      const all=(tech?.vhs||tech?.hls)?.representations?.();
+      if(!all?.length)return;
+      const on=all.filter(x=>x.enabled()),list=all.map(x=>({id:x.id,name:nameOf(x.width,x.height)||Math.round(x.bandwidth/1000)+' kb/s',rate:x.bandwidth}));
+      return {list,now:on.length===1&&all.length>1?on[0].id:null,set:id=>{
+        // In one step: each call starts a change of its own, and they get in the way of each other.
+        const wanted=all.filter(x=>id===null||x.id===id),last=wanted.pop();
+        for(const x of all)if(x.playlist)x.playlist.disabled=x===last||!wanted.includes(x);else if(x!==last)x.enabled(wanted.includes(x));
+        last.enabled(true);
+      }};
+    },
+    // Several files for the same video.
+    v=>{
+      const all=[...v.querySelectorAll('source[src]')].filter(x=>v.canPlayType(x.type||'video/mp4'));
+      const list=all.map(x=>({id:x.src,name:(x.getAttribute('size')||x.getAttribute('res')||x.getAttribute('label')||'').replace(/^(\d{3,4})$/,'$1p')})).filter(x=>x.name);
+      if(list.length<2)return;
+      return {list,now:v.currentSrc,fixed:true,set:src=>{
+        const {currentTime,paused,playbackRate}=v;
+        v.src=src;
+        v.addEventListener('loadedmetadata',()=>{v.currentTime=currentTime;v.playbackRate=playbackRate;if(!paused)play.call(v).catch(()=>{})},{once:true});
+      }};
+    },
+  ];
+  const qualityOf=v=>{
+    for(const ask of QUALITIES){
+      let q;
+      try{q=ask(v)}catch{}
+      if(!q?.list.length)continue;
+      // One line for each name, with the best that it has.
+      const best=new Map;
+      for(const x of q.list){const y=best.get(x.name);if(!y||x.id===q.now||y.id!==q.now&&(x.rate||0)>(y.rate||0))best.set(x.name,x)}
+      q.list=[...best.values()].sort((a,b)=>parseInt(b.name)-parseInt(a.name)||0);
+      return q;
+    }
+  };
+
   // Player
   const clock=s=>{
     if(!Number.isFinite(s))s=0;
@@ -153,6 +239,14 @@
   let close=()=>{};
   // Gives the keyboard to the player, here or in the frame that holds it.
   let takeKeys=()=>{};
+  // A frame that may not use the full screen asks the page around it, whose frame then fills it.
+  let askFull=null;
+  const canFull=()=>document.fullscreenEnabled||!!askFull;
+  const full=()=>{
+    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>{});
+    else askFull?.();
+  };
   // Told when the player closes.
   let ends=[];
   const open=v=>{
@@ -174,7 +268,6 @@
       v.playbackRate=step?SPEEDS[Math.min(Math.max(SPEEDS.indexOf(near)+step,0),SPEEDS.length-1)]:1;
       say('×'+v.playbackRate);
     };
-    const full=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})};
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
     const next=()=>{const x=other();if(x&&x!==v){v.pause();open(x);play.call(x).catch(()=>{})}};
@@ -182,6 +275,21 @@
     const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,()=>{v.muted=!v.muted});
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
     const speed=el('button',{title:T.speed,'aria-label':T.speed,onclick:e=>e.isTrusted&&setSpeed(0)});
+    const quality=el('button',{title:T.player_quality,'aria-label':T.player_quality,'aria-haspopup':'menu',onclick:e=>e.isTrusted&&choose()});
+    const menu=el('div',{class:'menu',role:'menu','aria-label':T.player_quality,hidden:''});
+    const choose=()=>{
+      if(!menu.hidden)return menu.hidden=true;
+      const q=qualityOf(v);
+      if(!q||q.list.length<2)return say(T.player_quality_only);
+      const line=(name,id)=>el('button',{role:'menuitemradio','aria-checked':q.now===id,onclick:e=>{
+        if(!e.isTrusted)return;
+        menu.hidden=true;quality.focus();
+        try{q.set(id);say(name)}catch{say(T.player_quality_only)}
+      }},name);
+      menu.replaceChildren(...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id)));
+      menu.hidden=false;
+      (menu.querySelector('[aria-checked=true]')||menu.firstChild).focus();
+    };
     slower.replaceChildren('−');faster.replaceChildren('+');
     const nextKey=key('next',T.player_next_video,next);
     const seek=el('input',{type:'range',class:'seek',min:0,max:1000,step:1,'aria-label':T.player_position});
@@ -189,13 +297,13 @@
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,nextKey];
+    const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
-    if(document.fullscreenEnabled)keys.push(key('full',T.full_screen,full));
+    if(canFull())keys.push(key('full',T.full_screen,full));
     const player=el('div',{class:'player',role:'dialog','aria-label':T.video_player,tabindex:-1},
       el('div',{class:'top'},el('span',{class:'title'},navigator.mediaSession?.metadata?.title||document.title),key('close',T.close,()=>close())),
-      el('div',{class:'screen',onclick:e=>e.isTrusted&&toggle(),ondblclick:e=>e.isTrusted&&document.fullscreenEnabled&&full()},said),
-      el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)));
+      el('div',{class:'screen',onclick:e=>{if(!e.isTrusted)return;if(menu.hidden)toggle();else menu.hidden=true},ondblclick:e=>e.isTrusted&&full()},said),
+      el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)),menu);
     inside.append(player);
 
     const refresh=()=>{
@@ -210,13 +318,14 @@
       if(playKey.state!==v.paused)draw(playKey,(playKey.state=v.paused)?'play':'pause');
       if(soundKey.state!==!level)draw(soundKey,(soundKey.state=!level)?'muted':'sound');
       speed.textContent='×'+v.playbackRate;
+      quality.textContent=nameOf(v.videoWidth,v.videoHeight)||T.player_quality;
       const x=other();
       nextKey.hidden=!x||x===v;
     };
     const wake=()=>{
       player.classList.remove('idle');
       clearTimeout(idle);
-      idle=setTimeout(()=>{if(!v.paused&&!dragging)player.classList.add('idle')},2600);
+      idle=setTimeout(()=>{if(!v.paused&&!dragging&&menu.hidden)player.classList.add('idle')},2600);
     };
     // The one that comes last is above. Full screen takes that place, so both are shown again after it.
     const raise=()=>{for(const e of [v,host]){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}player.focus({preventScroll:true})};
@@ -253,18 +362,23 @@
     document.documentElement.append(host);
     document.documentElement.style.overflow='hidden';
     try{raise()}catch{close();return false}
-    for(const name of ['timeupdate','play','pause','volumechange','ratechange','durationchange','seeked'])on(v,name,refresh);
+    for(const name of ['timeupdate','play','pause','volumechange','ratechange','durationchange','seeked','resize'])on(v,name,refresh);
     on(document,'fullscreenchange',()=>{try{raise()}catch{close()}});
     on(host,'pointermove',wake);on(host,'pointerdown',()=>{wake();if(!document.hasFocus())takeKeys()});
     // Before the shortcuts of the site.
     on(window,'keydown',e=>{
       if(!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
-      const uses={Escape:()=>document.fullscreenElement?document.exitFullscreen():close(),k:toggle,m:()=>{v.muted=!v.muted},f:()=>document.fullscreenEnabled&&full(),
+      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,quality.focus()):document.fullscreenElement?document.exitFullscreen():close(),k:toggle,m:()=>{v.muted=!v.muted},f:full,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
-        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next};
+        '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose};
       if(!button)uses[' ']=toggle;
       e.stopImmediatePropagation();
+      if(!menu.hidden&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+        const lines=[...menu.children],i=lines.indexOf(inside.activeElement)+(e.key==='ArrowDown'?1:-1);
+        e.preventDefault();lines.at(i%lines.length).focus();
+        return wake();
+      }
       if(e.key==='Tab'||range&&e.key.startsWith('Arrow')||button&&(e.key===' '||e.key==='Enter'))return wake();
       const use=uses[e.key.length===1?e.key.toLowerCase():e.key];
       if(use){e.preventDefault();use();if(shown)wake()}
@@ -294,7 +408,8 @@
     const around=[],stop=new AbortController;
     for(let e=f.parentElement;e;e=e.parentElement)around.push(e);
     lower=()=>{
-      lower=()=>{};takeKeys=()=>{};
+      lower=()=>{};takeKeys=()=>{};front.of=null;
+      if(document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
       stop.abort();
       f.removeAttribute(MARK);
       for(const e of around)e.removeAttribute(AROUND);
@@ -302,6 +417,7 @@
       for(const f of ends.splice(0))f();
     };
     document.adoptedStyleSheets=[...document.adoptedStyleSheets,front];
+    front.of=w;
     f.setAttribute(MARK,'');
     for(const e of around)e.setAttribute(AROUND,'');
     takeKeys=()=>{f.focus({preventScroll:true});port.postMessage('keys')};
@@ -321,7 +437,7 @@
       const {port1,port2}=new MessageChannel;
       let answered=false;
       const answer=new Promise(r=>{
-        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower()}else{answered=true;r(e.data)}};
+        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower();else if(e.data==='full'&&f===front.of)full()}else{answered=true;r(e.data)}};
         setTimeout(r,leads.has(f)?3000:700,'');
       });
       f.postMessage(ASK,'*',[port2]);
@@ -336,7 +452,9 @@
   addEventListener('message',async e=>{
     if(e.data!==ASK||self===top||e.source!==parent||!e.ports[0])return;
     e.stopImmediatePropagation();
-    const port=e.ports[0],a=press()||await pressFrames();
+    const port=e.ports[0];
+    askFull=()=>port.postMessage('full');
+    const a=press()||await pressFrames();
     port.onmessage=e=>{if(e.data==='keys')takeKeys()};
     port.postMessage(a);
     if(a==='open')ends.push(()=>port.postMessage('closed'));

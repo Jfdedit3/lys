@@ -91,7 +91,10 @@ try{await v.requestPictureInPicture();return 'ok'}catch{return 'none'}
 
 /// The player, with its texts. With `offer`, a button shows over the videos that play.
 pub(super) fn player_script(offer: bool) -> String {
-    const NAMES: [&str; 16] = [
+    const NAMES: [&str; 19] = [
+        "player_quality",
+        "player_quality_auto",
+        "player_quality_only",
         "video_player",
         "player_toggle",
         "player_back",
