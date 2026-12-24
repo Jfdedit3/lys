@@ -24,3 +24,11 @@ jobs:
         with:
           name: shots
           path: shots/
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          npm install --no-save --no-package-lock playwright-core@1.66.1
+          node tests/player/test.js

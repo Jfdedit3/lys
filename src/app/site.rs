@@ -94,14 +94,6 @@ fn replace_player(o: &Tab, on: bool) {
     }
 }
 
-pub(super) fn note(s: String) {
-    use std::io::Write;
-    let f = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("lysnote.txt"));
-    if let Ok(mut f) = f {
-        let _ = writeln!(f, "{s}");
-    }
-}
-
 impl App {
     pub(super) fn connection(&self, o: &Tab) -> Connection {
         if o.url.starts_with("https:") {
@@ -138,7 +130,6 @@ impl App {
             self.close_popover();
         }
         let in_front = window::is_foreground(self.hwnd) || window::is_foreground(self.popover_hwnd);
-        note(format!("show waiting {waiting} bar {} front {in_front}", self.bar.open));
         if waiting && !self.bar.open && in_front {
             // The question about the player shows once, and does not come back when it is closed.
             if let Some(o) = self.active_tab_mut().filter(|o| o.requests.is_empty()) {
@@ -200,7 +191,6 @@ impl App {
         })
     }
     pub(super) fn player_wished(&mut self, id: u64) {
-        note(format!("wished {id} active {} choice {:?}", self.active, self.index_of(id).map(|i| self.player_choice(&self.tabs[i]))));
         let Some(o) = self.index_of(id).map(|i| &self.tabs[i]).filter(|o| o.is_site()) else { return };
         match self.player_choice(o) {
             Some(true) => replace_player(o, true),

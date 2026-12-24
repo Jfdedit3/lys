@@ -692,9 +692,6 @@ impl App {
         }
     }
     pub(super) fn close_popover(&mut self) {
-        if let Some(k) = self.popover.open {
-            super::site::note(format!("close {k:?}\n{}", std::backtrace::Backtrace::force_capture()));
-        }
         self.recent_tabs = None;
         self.waiting_menu = None;
         if let Some(k) = self.popover.open.take() {
@@ -813,7 +810,7 @@ impl App {
             let least = if self.popover.is_open(PopoverKind::Page) { 240.0 } else { POPOVER_WIDTH };
             return (longest + 84.0).clamp(least, 480.0).min(self.size().0 - 16.0);
         }
-        if !self.popover.is_open(PopoverKind::Install) {
+        if !self.popover.is_open(PopoverKind::Install) && !self.popover.is_open(PopoverKind::Ask) {
             return POPOVER_WIDTH;
         }
         let longest = self.popover.items.iter().map(|x| self.d.measure(&x.title, &self.d.text)).fold(0.0, f32::max);

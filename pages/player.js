@@ -473,6 +473,8 @@
           if(missed&&v.paused)step();
         },()=>quit());
       };
+      // The last picture may not have been told of yet.
+      on('pause',step);
       on('seeking',veil);on('emptied',veil);
       for(const name of ['seeked','playing','loadeddata'])on(name,arm);
       // The engine sometimes forgets to tell of the next picture after a jump.

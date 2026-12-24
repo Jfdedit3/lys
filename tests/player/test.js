@@ -233,7 +233,7 @@ const tests = {
       await p.evaluate(() => v.pause());
       await p.waitForTimeout(700);
       const apart = await p.evaluate(() => compare());
-      await is(`${mode} is the picture of the video, only sharper (${apart.toFixed(2)})`, String(apart > .05 && apart < 8));
+      await is(`${mode} is the picture of the video, only sharper (${apart.toFixed(2)})`, String(apart > .05 && apart < 4));
       await p.evaluate(() => v.play());
     };
     await p.choose('fast', 'Fast');
