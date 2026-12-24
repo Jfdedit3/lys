@@ -232,11 +232,29 @@
     return true;
   };
 
-  // Sent by the menu of Lys. It is refused when there is something to show.
-  addEventListener('lys-player',e=>{
-    if(shown){e.preventDefault();return close()}
+  // Sent by the menu of Lys, which gets `ok` or `none`. A video of another site is in a frame, which has this script too.
+  const ASK='lys-player-open';
+  const press=()=>{
+    if(shown){close();return true}
     document.querySelectorAll('video').forEach(note);
     const v=videos()[0];
-    if(v&&open(v))e.preventDefault();
+    return !!v&&open(v);
+  };
+  const pressFrames=async()=>{
+    const frames=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
+    for(const f of frames){
+      const {port1,port2}=new MessageChannel;
+      const answer=new Promise(r=>{port1.onmessage=e=>r(e.data===true);setTimeout(r,700,false)});
+      f.contentWindow.postMessage(ASK,'*',[port2]);
+      if(await answer)return true;
+    }
+    return false;
+  };
+  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function')answer(press()||await pressFrames()?'ok':'none')});
+  // At worst, a site opens the player over its own frame.
+  addEventListener('message',async e=>{
+    if(e.data!==ASK||self===top||e.source!==parent||!e.ports[0])return;
+    e.stopImmediatePropagation();
+    e.ports[0].postMessage(press()||await pressFrames());
   });
 })

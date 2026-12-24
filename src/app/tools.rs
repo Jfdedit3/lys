@@ -350,7 +350,7 @@ impl App {
             Tool::Translate => self.toggle_translation(id),
             Tool::Player => {
                 // The page may have opened while the setting was off. The script does nothing the second time.
-                let open = "dispatchEvent(new Event('lys-player',{cancelable:true}))?'none':'ok'";
+                let open = "new Promise(r=>dispatchEvent(new CustomEvent('lys-player',{detail:r})))";
                 p.run_as_click(&format!("{};{open}", player_script(false)), move |v| {
                     if v == "none" {
                         post(Event::Told(id, "\u{E714}", "no_video"));
@@ -733,7 +733,7 @@ impl App {
 
     /// Follows the setting about videos that start by themselves.
     pub(super) fn apply_autoplay(&self) {
-        for p in self.tabs.iter().filter(|o| !o.is_app_page()).filter_map(Tab::page) {
+        for p in self.tabs.iter().filter_map(Tab::page) {
             p.block_autoplay(self.data.settings.block_autoplay);
         }
     }
@@ -741,7 +741,7 @@ impl App {
     /// Follows the setting about the button over videos.
     pub(super) fn apply_player(&self) {
         let script = self.data.settings.player_button.then(|| player_script(true));
-        for p in self.tabs.iter().filter(|o| !o.is_app_page()).filter_map(Tab::page) {
+        for p in self.tabs.iter().filter_map(Tab::page) {
             p.offer_player(script.as_deref());
         }
     }
