@@ -1915,6 +1915,9 @@ impl App {
             self.data.settings.download_folder = known_folder;
             self.first_page(id);
         }
+        if shared && let Some(p) = self.index_of(id).and_then(|i| self.tabs[i].page()) {
+            p.match_extensions(self.data.extensions.clone(), vec![]);
+        }
         self.match_extensions(&[]);
         self.place_pages();
         if popup.is_none() {
