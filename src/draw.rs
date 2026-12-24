@@ -299,7 +299,7 @@ fn lily(d2d: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
         for figure in [&CENTER[..], &PETAL, &mirrored, &STEM] {
             let p: Vec<_> = figure.iter().map(|&(x, y)| Vector2 { X: x, Y: y }).collect();
             sink.BeginFigure(p[0], D2D1_FIGURE_BEGIN_FILLED);
-            for b in p[1..].chunks_exact(3) {
+            for b in p[1..].as_chunks::<3>().0 {
                 sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1: b[0], point2: b[1], point3: b[2] });
             }
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);

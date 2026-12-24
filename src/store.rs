@@ -880,7 +880,7 @@ pub fn parse_address(s: &str) -> Option<String> {
         return Some(s.into());
     }
     let h = lower.split(['/', '?', '#']).next()?;
-    let (name, port) = h.rsplit_once(':').map_or((h, ""), |x| x);
+    let (name, port) = h.rsplit_once(':').unwrap_or((h, ""));
     if !port.chars().all(|c| c.is_ascii_digit()) || s.contains('@') {
         return None;
     }

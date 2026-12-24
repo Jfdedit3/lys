@@ -166,7 +166,7 @@ fn prepare(dir: &Path, key: Option<&[u8]>) -> Option<()> {
     let worker = m["background"]["service_worker"].as_str().map(|w| w.trim_start_matches(['.', '/']).to_string());
     if let Some(worker) = worker.filter(|w| !w.ends_with("lys-worker.js")) {
         // It stays in the same folder, because the worker loads its other files from there.
-        let (path, file) = worker.rsplit_once('/').map_or(("", worker.as_str()), |x| x);
+        let (path, file) = worker.rsplit_once('/').unwrap_or(("", worker.as_str()));
         let file = serde_json::to_string(&format!("./{file}")).ok()?;
         let code = if m["background"]["type"] == "module" {
             format!("import '/lys-bridge.js';\nimport {file};\n")

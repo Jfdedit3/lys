@@ -215,7 +215,7 @@ fn draw_on_page(doc: &mut Document, page: ObjectId, marks: &[&Mark]) -> Option<(
 fn line(m: &Mark, width: f32) -> String {
     let part =
         |i: usize| m.color.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok()).unwrap_or(0) as f32 / 255.0;
-    let mut points = m.points.chunks_exact(2).map(|p| format!("{:.2} {:.2}", p[0] * width, p[1] * width));
+    let mut points = m.points.as_chunks::<2>().0.iter().map(|p| format!("{:.2} {:.2}", p[0] * width, p[1] * width));
     let Some(first) = points.next() else { return String::new() };
     let mut s = format!("q {}1 J 1 j ", if m.marker { "/Marker gs " } else { "" });
     s += &format!("{:.3} {:.3} {:.3} RG {:.3} w {first} m ", part(1), part(3), part(5), m.width * width);
@@ -230,8 +230,8 @@ fn line(m: &Mark, width: f32) -> String {
 fn add_picture(doc: &mut Document, png: &str) -> Option<ObjectId> {
     let (w, h, pixels) = draw::pixels(&STANDARD.decode(png).ok()?).ok()?;
     let pack = |v: Vec<u8>| miniz_oxide::deflate::compress_to_vec_zlib(&v, 6);
-    let colors = pixels.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
-    let opacity = pixels.chunks_exact(4).map(|p| p[3]).collect();
+    let colors = pixels.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
+    let opacity = pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
     let entry = |space: &str| {
         dictionary! {
             "Type" => "XObject", "Subtype" => "Image", "Width" => w as i64, "Height" => h as i64,

@@ -1276,7 +1276,7 @@ unsafe extern "system" fn hub_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 match c.dwData {
                     OPEN_URL | OPEN_APP if c.cbData < 65536 && !c.lpData.is_null() => {
                         let o = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize);
-                        let u: Vec<u16> = o.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
+                        let u: Vec<u16> = o.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect();
                         let u = String::from_utf16_lossy(&u);
                         post(if c.dwData == OPEN_APP { Event::OpenApp(u) } else { Event::OpenUrl(u) });
                     }
