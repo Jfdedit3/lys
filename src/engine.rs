@@ -536,6 +536,8 @@ pub struct Page {
     guard: Rc<Guard>,
     /// Number of the script that stops videos, while it is in use.
     autoplay: Rc<RefCell<Option<String>>>,
+    /// The same for the script of the player.
+    player: Rc<RefCell<Option<String>>>,
 }
 impl Drop for Page {
     fn drop(&mut self) {
@@ -581,6 +583,7 @@ impl Page {
             darkened: Rc::default(),
             guard: Rc::default(),
             autoplay: Rc::default(),
+            player: Rc::default(),
         };
         GUARDS.with_borrow_mut(|v| v.push(Rc::downgrade(&p.guard)));
         p.connect_events(env, id, is_internal)?;
@@ -602,6 +605,7 @@ impl Page {
             darkened: Rc::default(),
             guard: Rc::default(),
             autoplay: Rc::default(),
+            player: Rc::default(),
         };
         let (w, mut j, home) = (&p.web, 0i64, format!("chrome-extension://{extension}/"));
         unsafe {
@@ -1129,7 +1133,6 @@ impl Page {
             let _ = self.ctl.SetZoomFactor(v);
         }
     }
-    /// Stops what would play before the user touches a page, from the next page on.
     /// Tells the sites which languages the user reads, when they are not those that the engine would tell.
     pub fn announce_languages(&self) {
         let v = ANNOUNCED.with_borrow(Clone::clone);
@@ -1151,18 +1154,27 @@ impl Page {
             );
         }
     }
+    /// Stops what would play before the user touches a page, from the next page on.
     pub fn block_autoplay(&self, on: bool) {
-        let known = self.autoplay.borrow().clone();
-        match known {
-            None if on => {
-                let slot = self.autoplay.clone();
+        self.use_script(&self.autoplay, on.then_some(include_str!("../pages/autoplay.js")));
+    }
+    /// Shows the button of the player over the videos, from the next page on.
+    pub fn offer_player(&self, script: Option<&str>) {
+        self.use_script(&self.player, script);
+    }
+    /// Adds a script to the next pages, or takes it back. `slot` holds its number.
+    fn use_script(&self, slot: &Rc<RefCell<Option<String>>>, script: Option<&str>) {
+        let known = slot.borrow().clone();
+        match (known, script) {
+            (None, Some(js)) => {
                 // Empty until the engine gives the number.
                 *slot.borrow_mut() = Some(String::new());
-                self.add_script(include_str!("../pages/autoplay.js"), move |id| *slot.borrow_mut() = Some(id));
+                let slot = slot.clone();
+                self.add_script(js, move |id| *slot.borrow_mut() = Some(id));
             }
-            Some(id) if !on && !id.is_empty() => {
+            (Some(id), None) if !id.is_empty() => {
                 self.remove_script(&id);
-                *self.autoplay.borrow_mut() = None;
+                *slot.borrow_mut() = None;
             }
             _ => {}
         }
@@ -1466,13 +1478,15 @@ impl Page {
         let Ok(p) = self.profile::<ICoreWebView2Profile7>() else { return };
         let profile = p.clone();
         let done = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |r, _| {
-            if r.is_err() {
-                post(Event::ExtensionFailed(id));
+            if let Err(e) = r {
+                post(Event::ExtensionFailed(id, e.code().0));
             }
             list_extensions(&profile, id, |_| Ok(false))
         }));
         unsafe {
-            let _ = p.AddBrowserExtension(&HSTRING::from(folder.as_os_str()), &done);
+            if let Err(e) = p.AddBrowserExtension(&HSTRING::from(folder.as_os_str()), &done) {
+                post(Event::ExtensionFailed(id, e.code().0));
+            }
         }
     }
     /// Gives this profile the extensions in `wanted`, and takes those in `gone` away.

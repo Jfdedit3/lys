@@ -1079,7 +1079,7 @@ impl App {
                 v.push(Item::action("\u{E711}", "cancel", "", Action::RefuseExtension));
                 v
             }
-            Some(Install::Failed(text)) => vec![Item::info("\u{E7BA}", t(text), "")],
+            Some(Install::Failed(text)) => vec![Item::info("\u{E7BA}", text.clone(), "")],
             _ => vec![],
         }
     }

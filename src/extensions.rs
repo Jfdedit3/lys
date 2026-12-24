@@ -282,6 +282,19 @@ pub fn id_in_store(url: &str) -> Option<&str> {
 fn query(store: &str, kind: &str, engine: &str) -> String {
     format!("{store}?response={kind}&acceptformat=crx3&prodversion={engine}")
 }
+/// Gives a folder its final name, in place of what was there. An antivirus often holds new files for a few seconds,
+/// and Windows refuses to move them until then.
+fn moved(from: &Path, to: &Path) -> Result<(), &'static str> {
+    for left in (0..60).rev() {
+        let _ = fs::remove_dir_all(to);
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) if left == 0 || e.kind() == std::io::ErrorKind::NotFound => break,
+            Err(_) => std::thread::sleep(Duration::from_millis(250)),
+        }
+    }
+    Err("extension_not_placed")
+}
 /// `to` must not exist yet.
 fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
     let package = root().join(format!("{id}.crx"));
@@ -300,11 +313,8 @@ fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
     let _ = fs::remove_dir_all(&part);
     let done = crx::extract(&content, id, &part)
         .and_then(|key| prepare(&part, Some(&key)))
-        .ok_or("extension_failed")
-        .and_then(|_| {
-            let _ = fs::remove_dir_all(to);
-            fs::rename(&part, to).map_err(|_| "extension_failed")
-        });
+        .ok_or("extension_not_placed")
+        .and_then(|_| moved(&part, to));
     let _ = fs::remove_dir_all(&part);
     done
 }
@@ -313,7 +323,7 @@ pub fn download(id: &str, engine: &str, language: &str) -> Result<Pending, &'sta
     let url = format!("{}&x=id%3D{id}%26installsource%3Dondemand%26uc", query(CHROME_STORE, "redirect", engine));
     let to = root().join(format!("{id}.new"));
     fetch(&url, id, &to)?;
-    let m = manifest(&to).ok_or("extension_failed")?;
+    let m = manifest(&to).ok_or("extension_not_placed")?;
     match usable_name(&m, &to, language) {
         Some(name) => Ok(Pending { id: id.into(), name, access: access(&m) }),
         None => {
@@ -322,11 +332,11 @@ pub fn download(id: &str, engine: &str, language: &str) -> Result<Pending, &'sta
         }
     }
 }
-/// The user accepted the extension. Returns its folder, ready for the engine.
-pub fn accept(p: &Pending) -> Option<PathBuf> {
-    delete(&p.id);
-    let to = folder(&p.id);
-    fs::rename(root().join(format!("{}.new", p.id)), &to).ok().map(|_| to)
+/// The user accepted the extension. Returns its folder, ready for the engine. Slow, so it runs on its own thread.
+pub fn accept(id: &str) -> Result<PathBuf, &'static str> {
+    let _ = fs::remove_dir_all(update_folder(id));
+    let to = folder(id);
+    moved(&root().join(format!("{id}.new")), &to).map(|_| to)
 }
 pub fn refuse(p: &Pending) {
     let _ = fs::remove_dir_all(root().join(format!("{}.new", p.id)));

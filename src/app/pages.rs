@@ -644,6 +644,10 @@ impl App {
             "recent_order" => self.data.settings.recent_order = v.as_bool().unwrap_or(false),
             "tab_previews" => self.data.settings.tab_previews = v.as_bool().unwrap_or(true),
             "close_after" => self.data.settings.close_after = num as u64,
+            "player_button" => {
+                self.data.settings.player_button = v.as_bool().unwrap_or(true);
+                self.apply_player();
+            }
             "auto_float" => self.data.settings.auto_float = v.as_bool().unwrap_or(true),
             "backups" => self.data.settings.backups = v.as_bool().unwrap_or(true),
             "local_toolbar" => {
@@ -836,6 +840,7 @@ impl App {
         self.apply_autofill();
         self.apply_smartscreen();
         self.apply_autoplay();
+        self.apply_player();
         self.update_tiles();
         self.scroll = 0.0;
         self.rescale();

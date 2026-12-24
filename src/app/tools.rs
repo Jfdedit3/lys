@@ -16,6 +16,8 @@ pub enum Tool {
     Reader,
     Speak,
     Translate,
+    /// Shows the video of the page with the controls of Lys.
+    Player,
     Float,
     ShootVisible,
     ShootFull,
@@ -48,6 +50,7 @@ impl Tool {
             Tool::Reader => ("reader", "\u{E736}"),
             Tool::Speak => ("read_aloud", "\u{E767}"),
             Tool::Translate => ("translate_page", "\u{F2B7}"),
+            Tool::Player => ("video_player", "\u{E714}"),
             Tool::Float => ("float_video", FLOAT_GLYPH),
             Tool::ShootVisible => ("shoot_visible", "\u{E7F4}"),
             Tool::ShootFull => ("shoot_full", "\u{E7C3}"),
@@ -84,6 +87,31 @@ if(!v||!size(v)||on===true&&v.paused)return 'none';
 v.disablePictureInPicture=false;
 try{await v.requestPictureInPicture();return 'ok'}catch{return 'none'}
 })"#;
+
+/// The player, with its texts. With `offer`, a button shows over the videos that play.
+pub(super) fn player_script(offer: bool) -> String {
+    const NAMES: [&str; 16] = [
+        "video_player",
+        "player_toggle",
+        "player_back",
+        "player_forward",
+        "player_slower",
+        "player_faster",
+        "player_next_video",
+        "player_position",
+        "player_volume",
+        "player_live",
+        "mute",
+        "speed",
+        "float_video",
+        "full_screen",
+        "no_video",
+        "close",
+    ];
+    let mut o: serde_json::Map<_, _> = NAMES.iter().map(|n| (n.to_string(), t(n).into())).collect();
+    o.insert("offer".into(), offer.into());
+    format!("{}({})", script(include_str!("../../pages/player.js")), serde_json::Value::Object(o))
+}
 
 fn tool(x: Tool) -> Item {
     let (name, glyph) = x.text();
@@ -216,7 +244,7 @@ impl App {
         if is_site && (plain || m.is_video) {
             v.push(Item::separator());
             if m.is_video && id == self.active {
-                v.push(tool(Tool::Float));
+                v.extend([Tool::Player, Tool::Float].map(tool));
             }
             if plain {
                 if id == self.active {
@@ -265,7 +293,7 @@ impl App {
             v.push(tool(Tool::Annotate));
         } else {
             v.extend([Tool::Reader, Tool::Speak].map(tool));
-            v.extend([self.translate_item(), tool(Tool::Float)]);
+            v.extend([self.translate_item(), tool(Tool::Player), tool(Tool::Float)]);
         }
         let shots = [Tool::ShootVisible, Tool::ShootArea, Tool::ShootFull].map(tool).into();
         v.push(Item::action("\u{E721}", "find", &shortcuts::of("find"), Action::Find).low());
@@ -320,6 +348,16 @@ impl App {
             Tool::Reader => self.read_page(id, "reader"),
             Tool::Speak => self.read_page(id, "speak"),
             Tool::Translate => self.toggle_translation(id),
+            Tool::Player => {
+                // The page may have opened while the setting was off. The script does nothing the second time.
+                let open = "dispatchEvent(new Event('lys-player',{cancelable:true}))?'none':'ok'";
+                p.run_as_click(&format!("{};{open}", player_script(false)), move |v| {
+                    if v == "none" {
+                        post(Event::Told(id, "\u{E714}", "no_video"));
+                    }
+                });
+                self.focus_page();
+            }
             Tool::Float => {
                 p.run_as_click(&format!("{FLOAT}()"), move |v| {
                     if v == "none" {
@@ -697,6 +735,14 @@ impl App {
     pub(super) fn apply_autoplay(&self) {
         for p in self.tabs.iter().filter(|o| !o.is_app_page()).filter_map(Tab::page) {
             p.block_autoplay(self.data.settings.block_autoplay);
+        }
+    }
+
+    /// Follows the setting about the button over videos.
+    pub(super) fn apply_player(&self) {
+        let script = self.data.settings.player_button.then(|| player_script(true));
+        for p in self.tabs.iter().filter(|o| !o.is_app_page()).filter_map(Tab::page) {
+            p.offer_player(script.as_deref());
         }
     }
 
