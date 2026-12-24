@@ -346,17 +346,17 @@
 
   // Anime4K, which makes drawn videos sharper with the graphics card. The programs come from Lys when they are first asked
   // for, as steps to replay (assets/anime4k). Each picture of the video goes through them to a canvas over it.
-  const ANIME='lys-player-anime',MODES=['fast','a','b','c'],graphs=new Map,waiting=new Set;
+  const ANIME='lys-player-anime',MODES=['fast','a','b','c'],graphs=new Map,waiting=[];
   let animeMode,applyAnime=()=>{};
   // An empty mode asks for the one that the user chose here before. Any other is a new choice.
-  const askAnime=(mode,from=null)=>{waiting.add(from);if(self===top)self.chrome?.webview?.postMessage('nav-anime'+mode);else parent.postMessage(ANIME+mode,'*')};
+  const askAnime=(mode,from=null)=>{waiting.push(from);if(self===top)self.chrome?.webview?.postMessage('nav-anime'+mode);else parent.postMessage(ANIME+mode,'*')};
   const gotAnime=x=>{
     if(!x||typeof x.mode!=='string')return;
-    for(const w of [...waiting].filter(Boolean))w.postMessage({[ANIME]:x},'*');
-    const mine=waiting.has(null);
-    waiting.clear();
     if(x.graph)graphs.set(x.mode,x.graph);
-    if(mine){animeMode=x.mode;applyAnime()}
+    // The answers come in the order of the questions.
+    const from=waiting.shift();
+    if(from)from.postMessage({[ANIME]:x},'*');
+    else if(from===null){animeMode=x.mode;applyAnime()}
   };
   addEventListener(ANIME,e=>gotAnime(e.detail));
   addEventListener('message',e=>{
@@ -520,6 +520,9 @@
     const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'}),title=el('span',{class:'title'}),words=el('span'),subtitles=el('div',{class:'subtitles',hidden:''},words);
     let quiet=0,idle=0,dragging=false;
     const say=(text,ms=700)=>{said.textContent=text;said.classList.add('on');clearTimeout(quiet);quiet=setTimeout(()=>said.classList.remove('on'),ms)};
+    // The sound can also have been taken down to nothing, here or by the site.
+    let loud=v.volume||.5;
+    const mute=()=>{if(v.muted||!v.volume){v.muted=false;if(!v.volume)v.volume=loud}else v.muted=true};
     const isLive=()=>!Number.isFinite(v.duration);
     const toggle=()=>{if(v.paused)play.call(v).catch(()=>{});else v.pause()};
     const jump=s=>{if(isLive())return;v.currentTime=Math.min(Math.max(v.currentTime+s,0),v.duration);say((s>0?'+':'−')+Math.abs(s)+' s')};
@@ -565,7 +568,7 @@
       try{e.showPopover()}catch{lowerSkip()}
     };
 
-    const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,()=>{v.muted=!v.muted});
+    const playKey=key('pause',T.player_toggle,toggle),soundKey=key('sound',T.mute,mute);
     const slower=key('back',T.player_slower,()=>setSpeed(-1),'wide'),faster=key('forward',T.player_faster,()=>setSpeed(1),'wide');
     const speed=el('button',{title:T.speed,'aria-label':T.speed,onclick:e=>e.isTrusted&&setSpeed(0)});
     const quality=el('button',{title:T.player_quality,'aria-label':T.player_quality,'aria-haspopup':'menu',onclick:e=>e.isTrusted&&choose()});
@@ -591,12 +594,12 @@
       showMenu(quality,[...q.fixed?[]:[line(T.player_quality_auto,null)],...q.list.map(x=>line(x.name,x.id))]);
     };
     const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
-    let canvas=null,stopAnime=()=>{};
+    let canvas=null,stopAnime=()=>{},pressed=false;
     const chooseAnime=()=>{
       if(!navigator.gpu)return say(T.player_anime_none,3000);
       if(v.mediaKeys)return say(T.player_anime_protected,3000);
       if(closes(anime))return;
-      showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{say(name);askAnime(x)}]));
+      showMenu(anime,['off',...MODES].map(x=>[T['player_anime_'+x],(animeMode||'off')===x,name=>{pressed=true;say(name);askAnime(x)}]));
     };
     applyAnime=()=>{
       stopAnime();stopAnime=()=>{};
@@ -609,7 +612,9 @@
       anime.setAttribute('aria-pressed',true);
       stopAnime=animate(v,graph,canvas,why=>{
         // Not asked again on this page. The choice stays for the next one.
-        animeMode='off';applyAnime();say(T['player_anime_'+(why||'none')],3000);
+        animeMode='off';applyAnime();
+        // Only to who has just chosen it, not for the choice of another day.
+        if(pressed)say(T['player_anime_'+(why||'none')],3000);
       });
     };
     slower.replaceChildren('−');faster.replaceChildren('+');
@@ -618,6 +623,10 @@
     const volume=el('input',{type:'range',class:'volume',min:0,max:100,step:1,'aria-label':T.player_volume});
     on(seek,'input',e=>{if(e.isTrusted&&!isLive()){dragging=true;v.currentTime=seek.value/1000*v.duration;refresh()}});
     on(seek,'change',()=>dragging=false);
+    // Brought back to where it was, the bar tells of no change.
+    for(const name of ['pointerup','pointercancel','blur'])on(seek,name,()=>dragging=false);
+    // One that is moved goes through every level on its way down.
+    on(volume,'pointerdown',()=>{loud=v.volume||loud});
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
     const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
@@ -765,7 +774,7 @@
       // In the page, the keys are for the site until the player is clicked.
       if(inline&&!inside.activeElement)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
-      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:()=>{v.muted=!v.muted},f:fill,
+      const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:mute,f:fill,
         ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-10),l:()=>jump(10),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
         '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime};
       if(!button)uses[' ']=toggle;

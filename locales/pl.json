@@ -495,6 +495,7 @@
   "player_anime_protected": "Chronione przez stronę: Anime4K nie może poprawić tego filmu",
   "player_anime_slow": "Twoja karta graficzna jest za wolna dla tego trybu",
   "news_protected_text": "Na stronach, które chronią swoje filmy, jak Prime Video, Anime4K dawał czarny obraz. Teraz Lys zostawia film bez zmian i o tym informuje.",
+  "news_controls_text": "Komunikat Anime4K pojawia się tylko po jego naciśnięciu. Przycisk dźwięku przywraca poprzednią głośność, a pasek postępu już się nie zacina.",
   "news_anime_text": "Przycisk Anime4K w odtwarzaczu wyostrza anime, nawet do dwukrotnej rozdzielczości. Używa karty graficznej, a niektóre strony chronią swoje filmy.",
   "play_pause": "Odtwórz lub wstrzymaj inną kartę",
   "previous_space": "Poprzednia przestrzeń",

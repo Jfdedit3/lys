@@ -495,6 +495,7 @@
   "player_anime_protected": "Protegido pelo site: o Anime4K não pode melhorar este vídeo",
   "player_anime_slow": "A tua placa gráfica é demasiado lenta para este modo",
   "news_protected_text": "Nos sites que protegem os seus vídeos, como o Prime Video, o Anime4K deixava a imagem preta. Agora o Lys deixa o vídeo como está e avisa.",
+  "news_controls_text": "A mensagem do Anime4K só aparece quando carregas nele. O botão do som repõe o volume anterior e a barra de progresso já não fica presa.",
   "news_anime_text": "O botão Anime4K do leitor torna os animes mais nítidos, até ao dobro da resolução. Usa a placa gráfica, e alguns sites protegem os seus vídeos.",
   "play_pause": "Reproduzir ou pausar a outra aba",
   "previous_space": "Espaço anterior",

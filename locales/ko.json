@@ -495,6 +495,7 @@
   "player_anime_protected": "사이트에서 보호하는 동영상이라 Anime4K로 개선할 수 없습니다",
   "player_anime_slow": "그래픽 카드가 이 모드에는 너무 느립니다",
   "news_protected_text": "Prime Video처럼 동영상을 보호하는 사이트에서 Anime4K를 켜면 화면이 검게 나왔습니다. 이제 Lys는 동영상을 그대로 두고 알려 줍니다.",
+  "news_controls_text": "Anime4K 메시지는 눌렀을 때만 나타납니다. 소리 버튼은 이전 음량으로 되돌리고, 재생 막대가 더 이상 멈춰 있지 않습니다.",
   "news_anime_text": "플레이어의 Anime4K 버튼은 애니메이션을 최대 두 배 해상도로 선명하게 만듭니다. 그래픽 카드를 사용하며, 일부 사이트는 동영상을 보호합니다.",
   "play_pause": "다른 탭 재생 또는 일시정지",
   "previous_space": "이전 스페이스",

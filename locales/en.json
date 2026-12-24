@@ -495,6 +495,7 @@
   "player_anime_protected": "Protected by the site: Anime4K cannot improve this video",
   "player_anime_slow": "Your graphics card is too slow for this mode",
   "news_protected_text": "On sites that protect their videos, such as Prime Video, Anime4K turned the picture black. Lys now leaves the video as it is and tells you.",
+  "news_controls_text": "The message of Anime4K only shows when you press it. The sound button brings back the volume from before, and the progress bar no longer gets stuck.",
   "news_anime_text": "The Anime4K button of the player makes anime sharper, at up to twice the resolution. It uses the graphics card, and some sites protect their videos.",
   "play_pause": "Play or pause the other tab",
   "previous_space": "Previous space",

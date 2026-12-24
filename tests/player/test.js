@@ -36,7 +36,8 @@ const pages = {
   anime: video('style="object-fit:contain"'),
   animeFrame: frame('one'),
   // Another site that does not let its video be read.
-  protectedVideo: `${video()}`,
+  protectedVideo: video(),
+  controls: video(),
   forbiddenVideo: `<video id=v src="//localhost:PORT/video.webm" autoplay muted width=800 height=450></video>`,
   hls: `<script>class Stream{levels=[{height:360,width:640},{height:720,width:1280}];autoLevelEnabled=true;loadLevel=0;
     set nextLevel(x){this.loadLevel=x;this.autoLevelEnabled=x<0}attachMedia(){}}self.Hls=Stream</script>${video()}<script>h=new Hls;h.attachMedia(v)</script>`,
@@ -276,6 +277,33 @@ const tests = {
     const apart = drawn && await p.frames()[1].evaluate(async () => { v.pause(); await new Promise(r => setTimeout(r, 700)); return compare(); });
     await is(`the picture of the video (${apart})`, String(apart > .05 && apart < 4));
   },
+  async controls(p, is, gpu) {
+    await p.press();
+    const volume = await p.locator('lys-player .volume').boundingBox(), y = volume.y + volume.height / 2;
+    await p.mouse.click(volume.x + volume.width * .7, y);
+    await is('the volume changes', () => !v.muted && v.volume > .5 && v.volume < .9);
+    await p.mouse.click(volume.x + 1, y);
+    await is('down to nothing', () => v.muted && !v.volume);
+    await p.locator('lys-player button[aria-label="Mute"]').click();
+    await is('the button brings the sound back, as loud as before', () => !v.muted && v.volume > .5);
+    await p.evaluate(() => v.pause());
+    const seek = await p.locator('lys-player .seek').boundingBox(), at = seek.y + seek.height / 2;
+    const part = await p.evaluate(() => v.currentTime / v.duration), x = seek.x + 7 + (seek.width - 14) * part;
+    await p.mouse.move(x, at);
+    await p.mouse.down();
+    await p.mouse.move(x + 200, at, { steps: 4 });
+    await p.mouse.move(x, at, { steps: 4 });
+    await p.mouse.up();
+    await p.evaluate(() => { v.currentTime = v.duration * .8; });
+    await is('the bar goes on after it was moved and brought back', () => +document.querySelector('lys-player').shadowRoot.querySelector('.seek').value > 700);
+    if (!gpu) return;
+    // The question of the opening, and the choice of the user before its answer.
+    await p.keyboard.press('a');
+    await p.locator('lys-player .menu button', { hasText: 'Fast' }).click();
+    await p.anime('off');
+    await p.anime('fast');
+    await is('a mode chosen before the first answer of Lys is kept', () => document.querySelector('lys-player').shadowRoot.querySelector('.anime').getAttribute('aria-pressed') === 'true');
+  },
   async protectedVideo(p, is, gpu) {
     if (!gpu) return;
     const protect = () => navigator.requestMediaKeySystemAccess('org.w3.clearkey', [{ videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] }])
@@ -284,11 +312,16 @@ const tests = {
       const x = document.querySelector('lys-player').shadowRoot;
       return !x.querySelector('canvas') && x.querySelector('.menu').hidden && x.querySelector('.said').textContent.startsWith('Protected by the site');
     };
+    const silent = () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && !x.querySelector('.said').textContent;
+    };
     await p.press();
     // The choice made before on the site.
     await p.evaluate(protect);
     await p.anime('fast');
-    await is('no picture is put over a protected video', says);
+    await p.waitForTimeout(600);
+    await is('no picture is put over a protected video, without a word', silent);
     await p.keyboard.press('Escape');
     await p.press();
     await p.keyboard.press('a');
@@ -298,8 +331,15 @@ const tests = {
   async forbiddenVideo(p, is, gpu) {
     if (!gpu) return;
     await p.press();
+    // The choice made before on the site.
     await p.anime('fast');
-    await is('a video that may not be read says so', () => {
+    await p.waitForTimeout(600);
+    await is('a video that may not be read is left alone, without a word', () => {
+      const x = document.querySelector('lys-player').shadowRoot;
+      return !x.querySelector('canvas') && !x.querySelector('.said').textContent;
+    });
+    await p.choose('fast', 'Fast');
+    await is('and says so once Anime4K is chosen', () => {
       const x = document.querySelector('lys-player').shadowRoot;
       return !x.querySelector('canvas') && x.querySelector('.said').textContent === 'This video cannot be improved';
     });
