@@ -11,6 +11,8 @@ const shot=n=>ps('shot.ps1',n);
 {const u='f';ps('mouse.ps1',83,143,1);await wait(2500);ps('mouse.ps1',600,426,1);await wait(1200);ps('mouse.ps1',600,426,0,'127.0.0.1:8199/f.html~');await wait(3500);
  await now('ENG loaded');shot('1-auto');await wait(5000);shot('2-later');
  ps('mouse.ps1',+(process.env.BX||725),25,1);await wait(1500);await now('ENG address bar button');ps('mouse.ps1',600,650,0);shot('3-open');
+ ps('mouse.ps1',600,400,1);await wait(700);await now('ENG click pauses');ps('mouse.ps1',600,420,0,'f');await wait(1500);shot('4-full');await now('ENG full');ps('mouse.ps1',600,420,0,'f');await wait(1200);await now('ENG not full');shot('5-after');
+
  ps('mouse.ps1',600,400,0,'{ESC}');await wait(700);await now('ENG escape');
  ps('mouse.ps1',+(process.env.BX||725),25,1);await wait(1500);await now('ENG button again');ps('mouse.ps1',+(process.env.BX||725),25,1);await wait(1200);await now('ENG button closes');
 }process.exit()})().catch(e=>{console.log('ERR',e);process.exit(1)});

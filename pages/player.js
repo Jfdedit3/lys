@@ -7,7 +7,7 @@
   if(document[ONCE])return;
   Object.defineProperty(document,ONCE,{value:true});
   if(!self.HTMLVideoElement||!HTMLElement.prototype.showPopover||!Document.prototype.hasOwnProperty('adoptedStyleSheets'))return;
-  const MARK='data-lys-player',proto=HTMLMediaElement.prototype;
+  const MARK='data-lys-player',AROUND='data-lys-around',proto=HTMLMediaElement.prototype;
   const SPEEDS=[.25,.5,.75,1,1.25,1.5,1.75,2,2.5,3];
   const sheet=text=>{const s=new CSSStyleSheet;s.replaceSync(text);return s};
   // Sites often set the size of their video all the time, hence the `!important`.
@@ -17,6 +17,16 @@
     clip-path:none!important;filter:none!important;object-fit:contain!important;background:#000!important;
     display:block!important;opacity:1!important;visibility:visible!important;transition:none!important}
     video[${MARK}]::backdrop{background:#000}`);
+  // For the page around a frame: only the frame shows, whatever the site draws over it.
+  const front=sheet(`:root[${AROUND}] *{visibility:hidden!important}
+    [${AROUND}]{transform:none!important;translate:none!important;scale:none!important;rotate:none!important;perspective:none!important;
+    filter:none!important;backdrop-filter:none!important;clip-path:none!important;mask:none!important;contain:none!important;container-type:normal!important;
+    will-change:auto!important;opacity:1!important;overflow:visible!important;animation:none!important;transition:none!important}
+    :root[${AROUND}]{overflow:hidden!important}
+    :root[${AROUND}] iframe[${MARK}]{visibility:visible!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;
+    min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;
+    transform:none!important;translate:none!important;scale:none!important;clip-path:none!important;opacity:1!important;background:#000!important;
+    z-index:2147483647!important;pointer-events:auto!important;transition:none!important}`);
   const look=sheet(`:host{all:initial!important}
     *{box-sizing:border-box}
     button{all:unset;box-sizing:border-box;display:grid;place-items:center;height:38px;min-width:38px;padding:0 8px;border-radius:10px;color:#fff;font:600 13px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;cursor:pointer}
@@ -141,12 +151,16 @@
     return h?`${h}:${two(m)}:${two(s%60)}`:`${m}:${two(s%60)}`;
   };
   let close=()=>{};
+  // Gives the keyboard to the player, here or in the frame that holds it.
+  let takeKeys=()=>{};
+  // Told when the player closes.
+  let ends=[];
   const open=v=>{
     close();hide();
     const root=v.getRootNode();
     if(!('adoptedStyleSheets' in root))return false;
     // A page of its own holds the keyboard until the player closes, even if the video changes.
-    const before={controls:v.controls,popover:v.getAttribute('popover'),focus:document.activeElement,overflow:document.documentElement.style.overflow};
+    const before={controls:v.controls,focus:document.activeElement,popover:v.getAttribute('popover'),overflow:document.documentElement.style.overflow};
     const {host,root:inside}=box(),stop=new AbortController,on=(target,name,f,more)=>target.addEventListener(name,f,{signal:stop.signal,...more});
     const said=el('div',{class:'said',role:'status'}),time=el('span',{class:'time'});
     let quiet=0,idle=0,dragging=false;
@@ -218,7 +232,8 @@
       v.controls=before.controls;
       document.documentElement.style.overflow=before.overflow;
       root.adoptedStyleSheets=[...root.adoptedStyleSheets].filter(s=>s!==over);
-      shown=null;
+      shown=null;takeKeys=()=>{};
+      for(const f of ends.splice(0))f();
       before.focus?.focus?.({preventScroll:true});
     };
     const watch=setInterval(()=>{
@@ -227,6 +242,9 @@
     },500);
 
     shown=v;
+    const focus=()=>{window.focus();player.blur();player.focus({preventScroll:true})};
+    // The frames around take the focus a moment later, from other processes.
+    takeKeys=()=>{focus();for(const time of [60,180])setTimeout(()=>{if(shown===v&&!document.hasFocus())focus()},time)};
     root.adoptedStyleSheets=[...root.adoptedStyleSheets,over];
     v.setAttribute(MARK,'');v.setAttribute('popover','manual');v.controls=false;
     host.setAttribute('popover','manual');
@@ -237,7 +255,7 @@
     try{raise()}catch{close();return false}
     for(const name of ['timeupdate','play','pause','volumechange','ratechange','durationchange','seeked'])on(v,name,refresh);
     on(document,'fullscreenchange',()=>{try{raise()}catch{close()}});
-    on(host,'pointermove',wake);on(host,'pointerdown',wake);
+    on(host,'pointermove',wake);on(host,'pointerdown',()=>{wake();if(!document.hasFocus())takeKeys()});
     // Before the shortcuts of the site.
     on(window,'keydown',e=>{
       if(!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey)return;
@@ -257,31 +275,70 @@
   };
 
   // Sent by the menu of Lys, which gets `ok` or `none`. A video of another site is in a frame, which has this script too.
+  // It answers `open`, `closed` or nothing, then `closed` once its player is over.
   const ASK='lys-player-open';
   const press=()=>{
-    if(shown){close();return true}
+    if(shown){close();return 'closed'}
     document.querySelectorAll('video').forEach(note);
     const v=videos()[0];
-    return !!v&&open(v);
+    return v&&open(v)?'open':'';
+  };
+  // What a site draws over its frame would hide the player inside, so the rest of the page is hidden meanwhile. Not with
+  // a popover: the engine crashes when a frame in the top layer has just left the full screen. Only a frame that Lys has
+  // just asked gets there.
+  let lower=()=>{};
+  const lift=(w,port)=>{
+    lower();
+    const f=[...document.querySelectorAll('iframe')].find(f=>f.contentWindow===w);
+    if(!f)return;
+    const around=[],stop=new AbortController;
+    for(let e=f.parentElement;e;e=e.parentElement)around.push(e);
+    lower=()=>{
+      lower=()=>{};takeKeys=()=>{};
+      stop.abort();
+      f.removeAttribute(MARK);
+      for(const e of around)e.removeAttribute(AROUND);
+      document.adoptedStyleSheets=[...document.adoptedStyleSheets].filter(s=>s!==front);
+      for(const f of ends.splice(0))f();
+    };
+    document.adoptedStyleSheets=[...document.adoptedStyleSheets,front];
+    f.setAttribute(MARK,'');
+    for(const e of around)e.setAttribute(AROUND,'');
+    takeKeys=()=>{f.focus({preventScroll:true});port.postMessage('keys')};
+    // Another page in the frame has no player.
+    f.addEventListener('load',()=>lower(),{signal:stop.signal});
+    addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||!e.isTrusted||document.fullscreenElement)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      pressFrames();lower();
+    },{capture:true,signal:stop.signal});
   };
   const pressFrames=async()=>{
     // The frames that told of a video come first, the last one before the others.
     const large=[...document.querySelectorAll('iframe')].filter(f=>f.contentWindow&&area(f)>=200*110).sort((a,b)=>area(b)-area(a)).slice(0,8);
-    const frames=new Set([...[...leads].reverse(),...large.map(f=>f.contentWindow)]);
-    for(const f of frames){
+    for(const f of new Set([...[...leads].reverse(),...large.map(f=>f.contentWindow)])){
       if(f.closed){leads.delete(f);continue}
       const {port1,port2}=new MessageChannel;
-      const answer=new Promise(r=>{port1.onmessage=e=>r(e.data===true);setTimeout(r,leads.has(f)?3000:700,false)});
+      let answered=false;
+      const answer=new Promise(r=>{
+        port1.onmessage=e=>{if(answered){if(e.data==='closed')lower()}else{answered=true;r(e.data)}};
+        setTimeout(r,leads.has(f)?3000:700,'');
+      });
       f.postMessage(ASK,'*',[port2]);
-      if(await answer)return true;
+      const a=await answer;
+      if(a==='open')lift(f,port1);
+      if(a==='open'||a==='closed')return a;
     }
-    return false;
+    return '';
   };
-  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function')answer(press()||await pressFrames()?'ok':'none')});
+  addEventListener('lys-player',async e=>{const answer=e.detail;if(typeof answer==='function'){const a=press()||await pressFrames();if(a==='open')takeKeys();answer(a?'ok':'none')}});
   // At worst, a site opens the player over its own frame.
   addEventListener('message',async e=>{
     if(e.data!==ASK||self===top||e.source!==parent||!e.ports[0])return;
     e.stopImmediatePropagation();
-    e.ports[0].postMessage(press()||await pressFrames());
+    const port=e.ports[0],a=press()||await pressFrames();
+    port.onmessage=e=>{if(e.data==='keys')takeKeys()};
+    port.postMessage(a);
+    if(a==='open')ends.push(()=>port.postMessage('closed'));
   });
 })
