@@ -41,6 +41,8 @@ const pages = {
   // Another site that does not let its video be read.
   protectedVideo: video(),
   controls: video(),
+  // Netflix and Prime Video start the next episode by themselves.
+  autoplay: `<title>Episode 1</title>${video()}`,
   noLanguage: video(),
   fastCard: video(),
   slowCard: video(),
@@ -132,6 +134,21 @@ const tests = {
     await is('Lys is told that the video went away', () => told.at(-1) === 'nav-video0');
     await p.evaluate(() => { v.style.display = ''; });
     await is('and that it came back', () => told.at(-1) === 'nav-video1');
+  },
+  async autoplay(p, is) {
+    await p.press();
+    await p.waitForFunction(() => v.currentTime > 1);
+    await p.waitForTimeout(400);
+    await p.evaluate(() => {
+      self.faded = false;
+      new MutationObserver(() => { if (document.querySelector('lys-player').shadowRoot.querySelector('.turn.on')) self.faded = true; })
+        .observe(document.querySelector('lys-player').shadowRoot, { attributes: true, subtree: true });
+      document.title = 'Episode 2';
+      v.currentTime = 0;
+    });
+    await is('the next episode fades in', () => self.faded);
+    await is('and its title is shown', () => document.querySelector('lys-player').shadowRoot.querySelector('.title').textContent === 'Episode 2');
+    await is('then the picture comes back', () => !document.querySelector('lys-player').shadowRoot.querySelector('.turn.on') && !v.paused);
   },
   async two(p, is) {
     await p.evaluate(() => w.play());
