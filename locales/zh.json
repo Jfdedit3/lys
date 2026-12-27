@@ -507,6 +507,7 @@
   "news_previews_text": "Lys 播放器不再影响预览和预告片（例如 Prime Video 上的），只替换你开始播放的视频。",
   "news_behind_text": "扩展无法再在 Lys 关闭后让引擎继续运行，并在时钟旁留下 Microsoft Edge 图标。较长的扩展列表现在可以滚动。",
   "news_language_text": "在 Netflix、Prime Video、YouTube 等提供多种语言的网站上，可用播放器的按钮更改音频语言和字幕。按 C 键也可打开。",
+  "news_073_text": "当网站自动开始下一集时，Lys 播放器会淡入新的标题。",
   "news_072_text": "Lys 的链接指向此仓库，Windows 也知道该程序的名称。",
   "news_071_text": "窗口留在屏幕内，任务管理器显示内存，过滤列表和扩展可以下载，隐藏的标签页会更早归还内存。",
   "news_window": "窗口",

@@ -50,6 +50,8 @@
     .top{display:flex;align-items:center;gap:10px;background:linear-gradient(#000b,#0000)}
     .bottom{background:linear-gradient(#0000,#000c)}
     .title{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+    .turn{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .28s;z-index:1}
+    .turn.on{opacity:1}
     .screen{flex:1;display:grid;place-items:center}
     .said{padding:10px 18px;border-radius:14px;background:#000a;font-size:18px;font-weight:600;opacity:0;transition:opacity .2s}
     .said.on{opacity:1}
@@ -703,6 +705,8 @@
     return h?`${h}:${two(m)}:${two(s%60)}`:`${m}:${two(s%60)}`;
   };
   let close=()=>{};
+  // The next opening fades in: the site went on to another video, or the user asked for the next one.
+  let carry=false;
   // Gives the keyboard to the player, here or in the frame that holds it.
   let takeKeys=()=>{};
   // A frame that may not use the full screen asks the page around it, whose frame then fills it.
@@ -755,7 +759,7 @@
     };
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
-    const next=()=>{const x=other();if(x&&x!==v){v.pause();open(x,inline);play.call(x).catch(()=>{})}};
+    const next=()=>{const x=other();if(x&&x!==v){v.pause();carry=true;open(x,inline);play.call(x).catch(()=>{})}};
 
     // The first click waits a moment, as it may be half of a double one.
     let click=0;
@@ -866,16 +870,45 @@
     const keys=[playKey,key('back',T.player_back,()=>jump(-10),'jump'),key('forward',T.player_forward,()=>jump(10),'jump'),soundKey,volume,time,el('span',{class:'gap'}),slower,speed,faster,anime,language,quality,nextKey];
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float));
     if(canFull())keys.push(key('full',T.full_screen,fill));
+    const turning=el('div',{class:'turn','aria-hidden':'true'});
     const player=el('div',{class:inline?'player inline idle':'player',role:inline?'region':'dialog','aria-label':T.video_player,tabindex:-1},
+      turning,
       el('div',{class:'top'},title,inline?key('site',T.player_site,()=>{left.set(v,9);close()}):key('close',T.close,()=>close())),
       el('div',{class:'screen',onclick:tap,ondblclick:e=>e.isTrusted&&fill()},said),subtitles,
       el('div',{class:'bottom'},seek,el('div',{class:'row'},...keys)),menu);
     inside.append(player);
 
+    // A fade covers the cut when the site starts the next episode by itself.
+    let episode=navigator.mediaSession?.metadata?.title||document.title,watched=0,pending=0,turnWait=0,turnUntil=0;
+    const turn=()=>{
+      if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+      turning.classList.add('on');
+      const started=performance.now();
+      turnUntil=started+1600;
+      clearTimeout(turnWait);
+      const ready=()=>{
+        if(shown!==v)return;
+        // Long enough to be seen, even when the next picture is already there.
+        const held=performance.now()-started<280;
+        if(!held&&(!v.paused&&v.readyState>=2&&v.currentTime>0||performance.now()>turnUntil)){turning.classList.remove('on');return}
+        turnWait=setTimeout(ready,80);
+      };
+      ready();
+    };
+
     const refresh=()=>{
       // The site can go on to the next episode by itself.
       const name=navigator.mediaSession?.metadata?.title||document.title;
       if(title.textContent!==name)title.textContent=name;
+      if(v.currentTime>watched)watched=v.currentTime;
+      if(v.ended)watched=Math.max(watched,2);
+      // The title of the next episode, once the film has gone back to its start.
+      if(name&&name!==episode){
+        episode=name;
+        if(watched>.5)pending=performance.now();
+      }
+      if(pending&&v.currentTime<3&&performance.now()-pending<2500){pending=0;watched=0;turn()}
+      else if(pending&&performance.now()-pending>=2500)pending=0;
       // A canvas would cover those that the engine or the site draws.
       const text=inline&&!canvas?'':subtitlesOf(v,!!canvas);
       if(words.textContent!==text)words.textContent=text;
@@ -909,7 +942,7 @@
     close=()=>{
       close=()=>{};
       stopAnime();applyAnime=()=>{};
-      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearInterval(follow);lowerSkip();
+      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearTimeout(turnWait);clearInterval(follow);lowerSkip();
       if(inline){
         host.remove();veil(false);v.controls=before.controls;
         root.adoptedStyleSheets=[...root.adoptedStyleSheets].filter(s=>s!==instead);
@@ -961,7 +994,7 @@
     };
     const followInline=()=>{
       // A site that takes the player out again and again gets its own back.
-      if(!v.isConnected||!host.isConnected||area&&!area.contains(v)){left.set(v,(left.get(v)||0)+1);return close()}
+      if(!v.isConnected||!host.isConnected||area&&!area.contains(v)){left.set(v,(left.get(v)||0)+1);carry=replacing;return close()}
       if(isAdvert(v,area))return close();
       if(v.controls)v.controls=false;
       veil(true);fit();refresh();
@@ -969,10 +1002,11 @@
     const follow=setInterval(()=>{
       if(inline)return followInline();
       // The site took the video away, or closed what holds it.
-      if(!v.isConnected||!v.matches(':popover-open')||!host.isConnected)close();else refresh();
+      if(!v.isConnected||!v.matches(':popover-open')||!host.isConnected){carry=replacing&&!v.isConnected;close()}else refresh();
     },250);
 
     shown=v;isInline=inline;
+    if(carry){carry=false;turn()}
     const focus=()=>{window.focus();player.blur();player.focus({preventScroll:true})};
     // The frames around take the focus a moment later, from other processes.
     takeKeys=()=>{focus();for(const time of [60,180])setTimeout(()=>{if(shown===v&&!document.hasFocus())focus()},time)};
