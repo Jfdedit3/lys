@@ -14,7 +14,8 @@ pub(super) fn apply(s: &Settings) {
 pub(super) fn savers(s: &Settings) -> (bool, bool) {
     let memory = match s.memory_saver.as_str() {
         "always" => true,
-        "auto" => usage::memory_load() > 80,
+        // The computer can still have free memory while Lys itself has grown heavy.
+        "auto" => usage::memory_load() > 80 || usage::app_memory() > 800 * 1024 * 1024,
         _ => false,
     };
     let battery = match s.battery_saver.as_str() {

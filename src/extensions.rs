@@ -9,7 +9,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use windows::{Win32::System::Com::Urlmon::URLDownloadToFileW, core::HSTRING};
 
 pub const STORE_URL: &str = "https://chromewebstore.google.com/category/extensions";
 const CHROME_STORE: &str = "https://clients2.google.com/service/update2/crx";
@@ -299,13 +298,8 @@ fn moved(from: &Path, to: &Path) -> Result<(), &'static str> {
 }
 /// `to` must not exist yet.
 fn fetch(url: &str, id: &str, to: &Path) -> Result<(), &'static str> {
-    let package = root().join(format!("{id}.crx"));
     let _ = fs::create_dir_all(root());
-    let received =
-        unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(package.as_os_str()), 0, None) };
-    let content = fs::read(&package);
-    let _ = fs::remove_file(&package);
-    let content = content.ok().filter(|_| received.is_ok()).ok_or("extension_not_received")?;
+    let content = crate::desktop::download(url).ok_or("extension_not_received")?;
     // What the stores answer for an extension that they only have for older engines.
     if content.is_empty() {
         return Err("extension_not_supported");
@@ -418,11 +412,7 @@ fn update(store: &str, installed: &[(String, String)], engine: &str) -> Option<(
     for (id, version) in installed {
         url += &format!("&x=id%3D{id}%26v%3D{version}%26uc");
     }
-    let file = root().join("updates.xml");
-    let received = unsafe { URLDownloadToFileW(None, &HSTRING::from(url), &HSTRING::from(file.as_os_str()), 0, None) };
-    let answer = fs::read_to_string(&file);
-    let _ = fs::remove_file(&file);
-    let answer = answer.ok().filter(|_| received.is_ok())?;
+    let answer = crate::desktop::download(&url).and_then(|bytes| String::from_utf8(bytes).ok())?;
     for (id, package, version) in read_updates(&answer) {
         let newer = |old: &str| number(&version) > number(old);
         if installed.iter().any(|x| x.0 == id && newer(&x.1)) {

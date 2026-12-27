@@ -8,6 +8,9 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, FILETIME, HANDLE},
         System::{
+            Diagnostics::ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+            },
             Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
             ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2},
             SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
@@ -169,9 +172,49 @@ fn counters(h: HANDLE) -> (u64, u64) {
         let _ = K32GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, size);
         let _ = GetProcessTimes(h, &mut start, &mut end, &mut system, &mut user);
     }
-    (m.PrivateWorkingSetSize as u64, time(system) + time(user))
+    // Some copies of Windows fill the older counters and leave the private working set at zero.
+    let memory =
+        [m.PrivateWorkingSetSize, m.PrivateUsage, m.WorkingSetSize].into_iter().find(|n| *n > 0).unwrap_or(0) as u64;
+    (memory, time(system) + time(user))
 }
 
+/// Memory of Lys and of the engine processes that belong to it.
+pub fn app_memory() -> u64 {
+    let me = std::process::id();
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return counters(unsafe { GetCurrentProcess() }).0;
+    };
+    let mut entries = vec![];
+    let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    unsafe {
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                entries.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    let mut ids = vec![me];
+    let mut i = 0;
+    while i < ids.len() {
+        let parent = ids[i];
+        let children: Vec<u32> = entries.iter().filter(|e| e.1 == parent && !ids.contains(&e.0)).map(|e| e.0).collect();
+        ids.extend(children);
+        i += 1;
+    }
+    ids.into_iter()
+        .map(|id| unsafe {
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).map_or(0, |h| {
+                let memory = counters(h).0;
+                let _ = CloseHandle(h);
+                memory
+            })
+        })
+        .sum()
+}
 /// Part of the memory of the computer in use, from 0 to 100.
 pub fn memory_load() -> u32 {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
@@ -205,5 +248,6 @@ mod tests {
         assert_eq!(u.part(Part::Other).memory, 5);
         assert_eq!(u.others(&HashSet::from([7])).len(), 1);
         assert!(counters(unsafe { GetCurrentProcess() }).0 > 100_000 && memory_load() > 0);
+        assert!(app_memory() > 100_000);
     }
 }

@@ -5,7 +5,13 @@ use crate::{
 };
 use std::path::{Path, PathBuf};
 use windows::{
+    Foundation::Uri,
+    Storage::Streams::DataReader,
     UI::Shell::TaskbarManager,
+    Web::Http::{
+        Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior, HttpCookieUsageBehavior},
+        HttpClient,
+    },
     Win32::{
         System::{
             Com::{COINIT_MULTITHREADED, CoInitializeEx},
@@ -23,6 +29,30 @@ use windows::{
     },
     core::{HSTRING, Result},
 };
+
+/// Downloads a file. Filter lists and extensions use this: `URLDownloadToFile` fails on some copies of Windows.
+pub fn download(url: &str) -> Option<Vec<u8>> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    let sent = || -> Result<(i32, Vec<u8>)> {
+        let filter = HttpBaseProtocolFilter::new()?;
+        filter.SetAllowUI(false)?;
+        filter.SetCookieUsageBehavior(HttpCookieUsageBehavior::NoCookies)?;
+        filter.CacheControl()?.SetReadBehavior(HttpCacheReadBehavior::NoCache)?;
+        filter.CacheControl()?.SetWriteBehavior(HttpCacheWriteBehavior::NoCache)?;
+        let client = HttpClient::Create(&filter)?;
+        let r = client.GetAsync(&Uri::CreateUri(&HSTRING::from(url))?)?.join()?;
+        let buffer = r.Content()?.ReadAsBufferAsync()?.join()?;
+        let mut bytes = vec![0; buffer.Length()? as usize];
+        DataReader::FromBuffer(&buffer)?.ReadBytes(&mut bytes)?;
+        Ok((r.StatusCode()?.0, bytes))
+    };
+    match sent() {
+        Ok((200, bytes)) => Some(bytes),
+        _ => None,
+    }
+}
 
 fn entry() -> Option<PathBuf> {
     Some(sharing::programs()?.join("Lys.lnk"))

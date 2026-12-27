@@ -785,6 +785,7 @@ fn create_window(kind: Kind, saved: Option<SavedWindow>, moved: Vec<Tab>) -> Res
             (1280.0 * k) as i32,
             (820.0 * k) as i32,
         ]);
+        let [x, y, l, h] = fit_window(x, y, l, h);
         let f = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("LysWindow"),
@@ -943,6 +944,34 @@ fn has_caption(h: HWND) -> bool {
     unsafe { GetWindowLongW(h, GWL_STYLE) as u32 & WS_CAPTION.0 != 0 }
 }
 
+/// Keeps a window inside the work area of its screen. A size larger than the screen hides the bottom bar.
+fn fit_window(x: i32, y: i32, l: i32, h: i32) -> [i32; 4] {
+    unsafe {
+        let monitor = if x == CW_USEDEFAULT || y == CW_USEDEFAULT {
+            MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY)
+        } else {
+            MonitorFromRect(
+                &RECT { left: x, top: y, right: x.saturating_add(l), bottom: y.saturating_add(h) },
+                MONITOR_DEFAULTTONEAREST,
+            )
+        };
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return [x, y, l, h];
+        }
+        let work = info.rcWork;
+        let max_w = (work.right - work.left).max(200);
+        let max_h = (work.bottom - work.top).max(200);
+        let l = l.clamp(200, max_w);
+        let h = h.clamp(200, max_h);
+        let (x, y) = if x == CW_USEDEFAULT || y == CW_USEDEFAULT {
+            (work.left + (max_w - l) / 2, work.top + (max_h - h) / 2)
+        } else {
+            (x.clamp(work.left, work.right - l), y.clamp(work.top, work.bottom - h))
+        };
+        [x, y, l, h]
+    }
+}
 /// Position and size outside of full screen and of the maximized state.
 fn normal_rect(h: HWND) -> Option<[i32; 4]> {
     let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
