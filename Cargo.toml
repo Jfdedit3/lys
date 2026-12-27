@@ -4,10 +4,10 @@ default-members = ["."]
 exclude = ["server"]
 
 [workspace.package]
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/Lys-Browser/lys"
+repository = "https://github.com/Jfdedit3/lys"
 
 [package]
 name = "lys"

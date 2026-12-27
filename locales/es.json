@@ -507,6 +507,7 @@
   "news_previews_text": "El reproductor de Lys deja en paz las vistas previas y los tráileres, como los de Prime Video, y solo sustituye el vídeo que inicias.",
   "news_behind_text": "Una extensión ya no puede mantener abierto el motor después de Lys, con un icono de Microsoft Edge junto al reloj. Una lista larga de extensiones ahora se desplaza.",
   "news_language_text": "Un botón del reproductor cambia el idioma del audio y los subtítulos, en los sitios que ofrecen varios, como Netflix, Prime Video o YouTube. También se abre con la tecla C.",
+  "news_072_text": "Los enlaces de Lys llevan a este repositorio, y Windows conoce el nombre del programa.",
   "news_071_text": "La ventana permanece en la pantalla, el administrador de tareas muestra la memoria, las listas de filtros y las extensiones se descargan, y las pestañas ocultas devuelven su memoria antes.",
   "news_window": "Ventana",
   "news_window_text": "Una ventana nueva permanece dentro de la pantalla, encima de la barra de tareas.",

@@ -40,6 +40,10 @@ pub struct Message {
     pub site: ICoreWebView2Notification,
 }
 
+/// Registers the name Windows shows for Lys, before any notification.
+pub fn identify() {
+    let _ = register();
+}
 /// Gives Windows the name and the picture to show.
 fn register() -> Result<()> {
     let picture = store::profile_dir().join("lys.png");

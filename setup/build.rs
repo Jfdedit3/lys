@@ -15,7 +15,11 @@ fn main() {
 
     let mut resource = winresource::WindowsResource::new();
     resource.set_icon_with_id("../assets/lys.ico", "1").set_icon_with_id("../assets/lys-dark.ico", "2");
-    resource.set("ProductName", "Lys").set("FileDescription", "Lys Setup");
+    resource
+        .set("ProductName", "Lys")
+        .set("FileDescription", "Lys Setup")
+        .set("InternalName", "Lys Setup")
+        .set("OriginalFilename", "Lys-setup.exe");
     // Windows would ask for an administrator because of the name of the file.
     resource.set_manifest(
         r#"<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
