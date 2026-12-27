@@ -1220,9 +1220,7 @@ impl Page {
         unsafe {
             let _ = self.ctl.SetIsVisible(v);
         }
-        if v {
-            self.low_memory(false);
-        }
+        self.low_memory(!v);
     }
     /// Asks the engine to drop caches while scripts keep running.
     pub fn low_memory(&self, low: bool) {

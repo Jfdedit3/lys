@@ -17,7 +17,6 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::{Win32::System::Com::Urlmon::URLDownloadToFileW, core::HSTRING};
 
 #[derive(Default)]
 pub struct Blocker {
@@ -424,8 +423,7 @@ pub fn prepare(s: &Settings, ready: impl Fn(Vec<u8>) + Send + 'static) {
                 let d = &d;
                 t.spawn(move || {
                     let (f, tmp) = (d.join(&x.file), d.join(format!("{}.tmp", x.file)));
-                    let (from, to) = (HSTRING::from(x.url.as_str()), HSTRING::from(tmp.as_os_str()));
-                    let received = unsafe { URLDownloadToFileW(None, &from, &to, 0, None) }.is_ok();
+                    let received = crate::desktop::download(&x.url).is_some_and(|bytes| fs::write(&tmp, bytes).is_ok());
                     // Keep the previous list if the download failed or was truncated.
                     if received && fs::read_to_string(&tmp).is_ok_and(|s| is_list(&s, x.needed)) {
                         let _ = fs::rename(&tmp, &f);
