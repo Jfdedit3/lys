@@ -24,7 +24,7 @@ pub const WIDTH: f32 = 600.0;
 pub const HEIGHT: f32 = 400.0;
 const BAR: f32 = 40.0;
 const FOOT: f32 = 68.0;
-const LICENSE: &str = "https://github.com/Lys-Browser/lys/blob/main/LICENSE";
+const LICENSE: &str = "https://github.com/Jfdedit3/lys/blob/main/LICENSE";
 /// Seconds that the lily takes to follow the work, which is often too short to be seen.
 const FILLING: f32 = 0.25;
 

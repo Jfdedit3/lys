@@ -583,6 +583,8 @@ pub fn run() -> Result<()> {
         if profiles::current().is_empty() {
             desktop::claim_name(first_run);
         }
+        // Windows keeps this name for Lys when the window is not what it lists.
+        notifications::identify();
         let s: Session = store::load("session.json").unwrap_or_default();
         i18n::set_language(&s.settings.language);
         engine_files::mark(&s.settings.clear_on_close);
