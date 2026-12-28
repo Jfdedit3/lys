@@ -521,6 +521,7 @@
   "news_behind_text": "Un'estensione non può più tenere aperto il motore dopo Lys, con un'icona di Microsoft Edge vicino all'orologio. Un lungo elenco di estensioni ora scorre.",
   "news_language_text": "Un pulsante del lettore cambia la lingua dell'audio e i sottotitoli, sui siti che ne offrono più di una, come Netflix, Prime Video o YouTube. Si apre anche con il tasto C.",
   "news_075_text": "Le frecce sinistra e destra della tastiera seguono ora la durata dei salti scelta nelle impostazioni del lettore, anche dopo un clic sulla barra di avanzamento.",
+  "news_077_text": "La versione per Debian e Ubuntu ha ora la barra laterale con spazi e cartelle, le impostazioni, i preferiti, la cronologia e i download, la ricerca nella pagina e le richieste di autorizzazione.",
   "news_076_text": "Una prima versione di Lys per Debian e Ubuntu è ora disponibile con ogni nuova versione su GitHub. Le mancano ancora alcune funzioni.",
   "news_074_text": "Il lettore di Lys ha nuove icone, una barra che mostra ciò che è caricato e il tempo sotto il mouse, e un menu per la velocità.",
   "news_074_settings_text": "Un nuovo pulsante del lettore, o il tasto S, regola la durata dei salti, la velocità, la ripetizione, il formato dell'immagine e i sottotitoli. Queste scelte sono anche nelle impostazioni, tranne la ripetizione.",
