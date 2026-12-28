@@ -24,7 +24,12 @@ mod links;
 #[path = "../../src/store.rs"]
 mod store;
 
+#[allow(dead_code)]
+#[path = "../../src/shortcuts.rs"]
+mod shortcuts;
+
 mod app;
+mod bridge;
 #[allow(dead_code)]
 mod crypto;
 #[allow(dead_code)]

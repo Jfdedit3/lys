@@ -1,0 +1,191 @@
+<!doctype html><meta charset="utf-8"><title>Lys</title>
+<style>/*CSS*/
+html{scrollbar-gutter:auto}
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;gap:6px;padding:8px;font-size:14px}
+button{border:0;background:none}
+.line{display:flex;align-items:center;gap:10px;width:100%;height:36px;padding:0 10px;border-radius:10px;text-align:start;color:var(--muted);transition:background .12s}
+.line:hover{background:var(--card);color:var(--ink)}
+.line>span:not(.site){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line i,.line .site{width:16px;height:16px;font-size:16px;flex:none}
+.line .site{border-radius:4px;font-size:10px;line-height:16px;text-align:center;background:var(--softer);color:var(--ink);box-shadow:none}
+.line.on{background:var(--soft);color:var(--ink)}
+.line .x{display:none;place-items:center;width:24px;height:24px;margin-inline-end:-4px;padding:0;border-radius:7px;color:var(--muted)}
+.line .x i{font-size:11px}
+.line .x:hover{background:var(--softer);color:var(--ink)}
+.line:hover .x,.line.on .x,.line:focus-within .x{display:grid}
+.line input{flex:1;min-width:0;height:26px;padding:0 6px;border:0;border-radius:6px;outline:2px solid var(--accent);background:var(--float);user-select:text}
+.asleep{opacity:.75}
+.loading .site,.loading>i:first-child{animation:wait 1s infinite alternate}
+@keyframes wait{to{opacity:.3}}
+#best{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+#best:empty{display:none}
+#best button{height:42px;border-radius:12px;background:var(--card);display:grid;place-items:center}
+#best button:hover{background:var(--soft)}
+#best button.on{background:var(--softer);box-shadow:0 0 0 2px var(--accent)}
+#best .site{width:18px;height:18px;font-size:11px;line-height:18px;border-radius:5px;text-align:center;background:none;box-shadow:none}
+h2{display:flex;align-items:center;height:30px;padding:0 10px;font-size:13px;font-weight:600;color:var(--ink);border-radius:8px}
+h2 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2 input{flex:1;min-width:0;height:26px;padding:0 6px;border:0;border-radius:6px;outline:2px solid var(--accent);background:var(--float);user-select:text}
+.small{display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:8px;color:var(--muted)}
+.small:hover{background:var(--card);color:var(--ink)}
+.small i{font-size:13px}
+#tabs{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:2px}
+#tabs>*{flex:none}
+.rest{flex:1 0 30px!important}
+hr{width:calc(100% - 20px);margin:5px 10px;border:0;border-top:1px solid var(--line)}
+.over{box-shadow:inset 0 2px var(--accent)}
+.into{background:var(--soft);box-shadow:inset 0 0 0 2px var(--accent)}
+#foot{display:flex;flex-direction:column;gap:6px}
+#spaces,#tools{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+#spaces button,#tools button{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:10px;color:var(--muted)}
+#spaces button:hover,#tools button:hover{background:var(--card);color:var(--ink)}
+#spaces button.on{background:var(--soft);color:var(--accent)}
+#tools{justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+#bar{height:3px;border-radius:2px;background:var(--accent);transition:width .2s}
+.menu{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;font-size:13.5px}
+.menu button{white-space:normal}
+</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+const G={fav:'\uE734',reading:'\uE736',history:'\uE81C',downloads:'\uE896',settings:'\uE713',home:'\uE80F',news:'\uE946',legal:'\uE8A5'};
+const ownGlyph={favorites:G.fav,reading:G.reading,history:G.history,downloads:G.downloads,settings:G.settings,news:G.news,legal:G.legal};
+let A=null,editing=null,dragged=null,late=false;
+const best=el('div',{id:'best'}),title=el('h2'),tabs=el('div',{id:'tabs'}),foot=el('div',{id:'foot'});
+document.body.append(best,title,el('button',{type:'button',class:'line',id:'new',title:T.new_tab+(D.keys.new_tab?' ('+D.keys.new_tab+')':''),onclick:()=>send('new')},icon('\uE710'),el('span',null,T.new_tab)),tabs,foot);
+
+const picture=x=>{
+  const own=/^nav:(\w+)$/.exec(x.url);
+  if(own&&ownGlyph[own[1]])return icon(ownGlyph[own[1]]);
+  if(!x.url)return icon('\uE774');
+  return siteIcon({title:x.label,url:x.url,icon:x.icon});
+};
+/* Right click, or the key of the menus. */
+const context=(e,entries)=>{e.preventDefault();e.stopPropagation();menu(e.clientX||e.clientY?{clientX:e.clientX,clientY:e.clientY}:{clientX:20,clientY:e.target.getBoundingClientRect().bottom},entries.filter((x,i,v)=>x!==false&&(x!==null||i&&v[i-1])))};
+/* A field in the place of a name. */
+const field=(value,done)=>{
+  let over=false;
+  const end=ok=>{if(over)return;over=true;editing=null;if(ok&&f.value.trim()!==value)done(f.value.trim());send('named');/* A click that ends it must reach its button first. */setTimeout(draw,150)};
+  const f=el('input',{type:'text',maxlength:'60',value,'aria-label':T.name,spellcheck:'false',onblur:()=>end(true),onclick:e=>e.stopPropagation(),
+    onkeydown:e=>{e.stopPropagation();if(e.key==='Enter')end(true);else if(e.key==='Escape')end(false)}});
+  queueMicrotask(()=>{f.focus();f.select()});
+  return f;
+};
+const edit=what=>{editing=what;draw()};
+
+const tabMenu=x=>[
+  [x.pinned?'\uE74D':'\uE734',x.pinned?T.unpin:T.pin,()=>send('pin',x.id)],
+  !x.pinned&&['\uE718',x.kept?T.unpin_tab:T.pin_tab,()=>send('keep',x.id)],
+  ['\uE8AC',T.rename_site,()=>edit('tab'+x.id)],
+  ['\uE8C8',T.duplicate,()=>send('duplicate',x.id)],
+  x.web&&['\uE71B',T.copy_link,()=>copy(x.full)],
+  x.web&&['\uE736',T.read_later,()=>{send('later',x.id);toast(T.read_later)}],
+  null,
+  !x.pinned&&['\uE8F4',T.new_folder,()=>send('folder_with',x.id)],
+  ...x.pinned?[]:A.folders.filter(f=>f.id!==x.folder).map(f=>['\uE8B7',T.move_to+' '+(f.name||T.folder),()=>send('into',{id:x.id,folder:f.id})]),
+  x.folder>0&&['\uE74D',T.leave_folder,()=>send('into',{id:x.id,folder:0})],
+  ...x.pinned?[]:A.spaces.map((s,i)=>i!==A.space&&[s.icon,T.move_to+' '+s.name,()=>send('to_space',{id:x.id,space:i})]),
+  null,
+  ['\uE711',T.close_tab,()=>send('close',x.id)],
+  ['\uE711',T.close_others,()=>send('close_others',x.id)],
+  ['\uE711',T.close_below,()=>send('close_below',x.id)],
+  A.closed&&['\uE7A7',T.reopen_closed,()=>send('reopen')]];
+const folderMenu=f=>[
+  ['\uE8AC',T.rename_folder,()=>edit('folder'+f.id)],
+  ['\uE710',T.new_tab,()=>send('new_in',f.id)],
+  null,
+  ['\uE8B7',T.folder_ungroup,()=>send('ungroup',f.id)],
+  ['\uE74D',T.folder_close,()=>send('close_folder',f.id),'danger']];
+const spaceMenu=i=>[
+  ['\uE8AC',T.rename_site,()=>{if(i!==A.space)send('space',i);edit('space'+i)}],
+  ['\uE790',T.appearance,()=>{if(i!==A.space)send('space',i);send('settings','appearance')}],
+  null,
+  i>0&&['\uE72B',T.space_before,()=>send('move_space',{from:i,to:i-1})],
+  i<A.spaces.length-1&&['\uE72A',T.space_after,()=>send('move_space',{from:i,to:i+1})],
+  A.spaces.length>1&&null,
+  A.spaces.length>1&&['\uE74D',T.delete_space,()=>dialog(T.delete_space,el('p',null,A.spaces[i].name),T.delete,()=>send('delete_space',i),true),'danger']];
+
+/* What is dragged lands before a line, or inside a folder. */
+const lands=(e,place,cls)=>{
+  e.ondragover=v=>{if(!dragged)return;v.preventDefault();v.stopPropagation();e.classList.add(cls)};
+  e.ondragleave=()=>e.classList.remove(cls);
+  e.ondrop=v=>{v.preventDefault();v.stopPropagation();e.classList.remove(cls);if(dragged&&dragged!==place.before)send('drop',{id:dragged,...place});dragged=null;draw()};
+  return e;
+};
+const carries=(e,id)=>{
+  e.draggable=true;
+  e.ondragstart=v=>{dragged=id;v.dataTransfer.effectAllowed='move';v.dataTransfer.setData('text/plain','')};
+  e.ondragend=()=>{dragged=null;if(late)draw()};
+  return e;
+};
+const pressed=(e,x)=>{
+  e.onclick=()=>send('show',x.id);
+  e.onauxclick=v=>{if(v.button===1)send('close',x.id)};
+  e.onmousedown=v=>{if(v.button===1)v.preventDefault()};
+  e.oncontextmenu=v=>context(v,tabMenu(x));
+  return e;
+};
+const line=(x,depth)=>{
+  const mine=editing==='tab'+x.id;
+  const e=el('div',{class:'line'+(x.id===A.active?' on':'')+(x.loading?' loading':'')+(x.awake?'':' asleep'),role:'button',tabindex:'0',title:x.label+(x.web?'\n'+x.full:''),
+    'aria-current':String(x.id===A.active),style:depth?'padding-inline-start:'+(10+depth*16)+'px':null},
+    picture(x),mine?field(x.label,v=>send('rename',{id:x.id,name:v})):el('span',null,x.label),
+    !mine&&el('button',{type:'button',class:'x',title:T.close_tab,'aria-label':T.close_tab,onclick:v=>{v.stopPropagation();send('close',x.id)}},icon('\uE711')));
+  pressed(e,x);
+  e.onkeydown=v=>{if(v.target===e&&(v.key==='Enter'||v.key===' ')){v.preventDefault();send('show',x.id)}else if(v.target===e&&v.key==='Delete')send('close',x.id)};
+  return lands(mine?e:carries(e,x.id),{before:x.id,part:x.kept?'kept':'free',folder:x.folder},'over');
+};
+const folder=(f,depth)=>{
+  const mine=editing==='folder'+f.id,open=!f.closed;
+  const e=el('div',{class:'line',role:'button',tabindex:'0','aria-expanded':String(open),title:f.name,style:depth?'padding-inline-start:'+(10+depth*16)+'px':null},
+    icon(open?'\uE838':'\uE8B7'),mine?field(f.name,v=>send('rename_folder',{id:f.id,name:v})):el('span',null,f.name||T.folder),!mine&&icon(open?'\uE70D':'\uE76C'));
+  if(!mine)e.lastChild.style.fontSize='11px';
+  e.onclick=()=>send('fold',f.id);
+  e.onkeydown=v=>{if(v.target===e&&(v.key==='Enter'||v.key===' ')){v.preventDefault();send('fold',f.id)}};
+  e.oncontextmenu=v=>context(v,folderMenu(f));
+  const inside=A.folders.filter(g=>g.parent===f.id),own=A.tabs.filter(x=>x.folder===f.id&&!x.pinned&&(open||x.id===A.active));
+  return [lands(e,{part:'kept',folder:f.id},'into'),...open?inside.flatMap(g=>folder(g,depth+1)):[],...own.map(x=>line(x,depth+1))];
+};
+function draw(){
+  if(!A)return;
+  /* Nothing moves under the mouse, nor while a name is typed. */
+  if(dragged||editing&&document.activeElement?.localName==='input'&&document.activeElement.isConnected){late=true;return}
+  late=false;
+  const at=tabs.scrollTop,free=x=>!x.pinned&&!x.folder;
+  best.replaceChildren(...A.tabs.filter(x=>x.pinned).map(x=>{
+    if(editing==='tab'+x.id)return el('div',{class:'line',style:'grid-column:1/-1'},field(x.label,v=>send('rename',{id:x.id,name:v})));
+    const b=pressed(el('button',{type:'button',class:(x.id===A.active?'on ':'')+(x.loading?'loading':''),title:x.label,'aria-label':x.label,'aria-current':String(x.id===A.active)},picture(x)),x);
+    return lands(carries(b,x.id),{before:x.id,part:'pinned',folder:0},'into');
+  }));
+  const here=A.spaces[A.space];
+  title.replaceChildren(editing==='space'+A.space?field(here.name,v=>v&&send('rename_space',{space:A.space,name:v})):el('span',null,here.name),
+    el('button',{type:'button',class:'small',title:T.new_folder,'aria-label':T.new_folder,onclick:()=>send('new_folder')},icon('\uE8F4')));
+  title.oncontextmenu=e=>context(e,spaceMenu(A.space));
+  title.ondblclick=()=>edit('space'+A.space);
+  const kept=A.tabs.filter(x=>free(x)&&x.kept),loose=A.tabs.filter(x=>free(x)&&!x.kept),top=A.folders.filter(f=>!A.folders.some(g=>g.id===f.parent));
+  const rest=lands(el('div',{class:'rest'}),{part:'free',folder:0},'over');
+  rest.oncontextmenu=e=>context(e,[['\uE710',T.new_tab,()=>send('new')],['\uE8F4',T.new_folder,()=>send('new_folder')],A.closed&&['\uE7A7',T.reopen_closed,()=>send('reopen')]]);
+  tabs.replaceChildren(...top.flatMap(f=>folder(f,0)),...kept.map(x=>line(x,0)),...kept.length+top.length?[lands(el('hr'),{part:'kept',folder:0},'over')]:[],...loose.map(x=>line(x,0)),rest);
+  tabs.scrollTop=at;
+  const go=(page,glyph,label,key)=>el('button',{type:'button',title:label+(D.keys[key||page]?' ('+D.keys[key||page]+')':''),'aria-label':label,onclick:()=>send('page',page)},icon(glyph));
+  const d=A.downloads;
+  foot.replaceChildren(...d?[el('button',{type:'button',class:'line',title:T.all_downloads,onclick:()=>send('page','downloads')},icon(G.downloads),el('span',null,(d.percent!=null&&d.count?d.percent+' % \u00b7 ':'')+d.name)),d.count?el('div',{id:'bar',style:'width:'+(d.percent??100)+'%'}):'']:[],
+    el('div',{id:'spaces',role:'toolbar','aria-label':T.spaces},A.spaces.map((s,i)=>{
+      const b=el('button',{type:'button',class:i===A.space?'on':'',title:s.name,'aria-label':s.name,'aria-pressed':String(i===A.space),onclick:()=>send('space',i),oncontextmenu:e=>context(e,spaceMenu(i))},icon(s.icon));
+      b.ondragover=e=>{if(dragged){e.preventDefault();b.classList.add('into')}};b.ondragleave=()=>b.classList.remove('into');
+      b.ondrop=e=>{e.preventDefault();if(dragged&&i!==A.space)send('to_space',{id:dragged,space:i});dragged=null;draw()};
+      return b;
+    }),A.spaces.length<A.most&&el('button',{type:'button',title:T.new_space,'aria-label':T.new_space,onclick:()=>send('new_space')},icon('\uE710'))),
+    el('div',{id:'tools'},go('favorites',G.fav,T.favorites),go('reading',G.reading,T.reading),go('history',G.history,T.history),go('downloads',G.downloads,T.downloads),go('settings',G.settings,T.settings)));
+}
+let last=0;
+receivers.state=v=>{
+  A=v;draw();
+  if(v.active!==last){last=v.active;tabs.querySelector('.on')?.scrollIntoView({block:'nearest'})}
+};
+receivers.edit=what=>edit(what);
+document.addEventListener('contextmenu',e=>e.preventDefault());
+send('ready');
+</script>

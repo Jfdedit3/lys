@@ -6,6 +6,8 @@ const D=/*DATA*/null;
 /*SHARED*/
 const search=frame(T.settings,T.search_settings);
 let view='general';
+/* Sections and settings that this version of Lys does not have. */
+const has=key=>!D.absent?.includes(key);
 
 /* Adds the text that puts one setting back. It only shows once the setting has been changed. */
 function resets(row,unchanged,reset){
@@ -15,8 +17,8 @@ function resets(row,unchanged,reset){
   row.refresh=refresh;refresh();
   return row;
 }
-const setting=(key,row,value=v=>v)=>resets(row,()=>S[key]===D.defaults[key],()=>send(key,value(S[key]=D.defaults[key])));
-const ofSpace=(key,row)=>resets(row,()=>E[key]===D.defaultSpace[key],()=>{
+const setting=(key,row,value=v=>v)=>has(key)&&resets(row,()=>S[key]===D.defaults[key],()=>send(key,value(S[key]=D.defaults[key])));
+const ofSpace=(key,row)=>has(key)&&resets(row,()=>E[key]===D.defaultSpace[key],()=>{
   E[key]=D.defaultSpace[key];applyTheme({dark:D.dark,...E});send(key,E[key]);
 });
 const sitesRow=row=>resets(row,()=>!S.allowed_sites.length,()=>{S.allowed_sites.forEach(h=>send('block_site',h));S.allowed_sites=[]});
@@ -572,7 +574,7 @@ function report(){
 
 const sections={
   general:['\uE713',T.general,()=>[
-    group(null,importRow()),
+    group(null,has('import')&&importRow()),
     group(null,
       setting('startup',row(T.startup,T.startup_hint,choice('startup',[['restore',T.startup_restore],['new',T.startup_new]]))),
       setting('home_page',row(T.home_page,T.home_page_hint,el('input',{type:'text',value:S.home_page,placeholder:'https://',spellcheck:'false',onchange:e=>send('home_page',S.home_page=e.target.value.trim())}))),
@@ -586,7 +588,7 @@ const sections={
     group(null,
       setting('theme',themeRow()),
       setting('force_dark',row(T.force_dark,T.force_dark_hint,toggle('force_dark'))),
-      lightSites(),
+      has('force_dark')&&lightSites(),
       setting('tabs_top',tabsRow(),String),
       setting('sidebar_right',row(T.sidebar_side,T.sidebar_side_hint,choice('sidebar_right',[[false,T.side_left],[true,T.side_right]],v=>v==='true'))),
       setting('compact',row(T.compact,T.compact_hint,choice('compact',[['',T.compact_none],['sidebar',T.compact_sidebar],['toolbar',T.toolbar],['both',T.compact_both]]))),
@@ -599,16 +601,16 @@ const sections={
       ofSpace('icon',row(T.icon,null,el('div',{class:'glyphs'},D.icons.map((g,i)=>{const b=round(g,T.icon+' '+(i+1),()=>{E.icon=i;send('icon',i);b.parentNode.childNodes.forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});b.setAttribute('aria-pressed',String(i===E.icon));return b})))),
       ofSpace('hue',hueRow()),
       ofSpace('intensity',row(T.intensity,T.intensity_hint,slider('intensity',180,'linear-gradient(90deg,oklch(.75 0 var(--h)),oklch(.75 .14 var(--h)))'))),
-      colorRows(),
+      has('colors')&&colorRows(),
       ofSpace('grain',row(T.grain,T.grain_hint,slider('grain',100,'var(--softer)'))))]],
-  home:['\uE80F',T.new_tab,()=>[group(null,homeBackground()),group(null,homeSites())]],
+  home:['\uE80F',T.new_tab,()=>[group(null,has('home_background')&&homeBackground()),group(null,homeSites())]],
   spaces:['\uE8A9',T.spaces,()=>[
     group(E.name||T.current_space,
-      resets(separate(),()=>!E.separate,()=>send('separate',E.separate=false)),
+      has('separate')&&resets(separate(),()=>!E.separate,()=>send('separate',E.separate=false)),
       resets(row(T.space_search,null,spaceEngine()),()=>!E.search_engine,()=>send('space_search',E.search_engine='')),
-      resets(row(T.own_favorites,T.own_favorites_hint,ofSpaceToggle('own_favorites')),()=>!E.own_favorites,()=>send('own_favorites',E.own_favorites=false)),
-      spaceFolder(),lockRow()),
-    group(null,spaceSites())]],
+      has('own_favorites')&&resets(row(T.own_favorites,T.own_favorites_hint,ofSpaceToggle('own_favorites')),()=>!E.own_favorites,()=>send('own_favorites',E.own_favorites=false)),
+      has('space_folder')&&spaceFolder(),has('locked')&&lockRow()),
+    group(null,has('sites')&&spaceSites())]],
   toolbar:['\uE75D',T.toolbar,()=>[group(null,toolbarRows()),group(null,panelRows())]],
   privacy:['\uEA18',T.privacy,()=>[
     group(null,
@@ -618,15 +620,15 @@ const sections={
     group(T.block_more,
       setting('block_cookie_notices',row(T.block_cookie_notices,T.block_cookie_notices_hint,toggle('block_cookie_notices'))),
       setting('block_annoyances',row(T.block_annoyances,T.block_annoyances_hint,toggle('block_annoyances'))),
-      blockLanguages(),blockLists(),ownRules(),hiddenElements()),
+      blockLanguages(),blockLists(),ownRules(),has('hidden')&&hiddenElements()),
     group(T.allowed_sites,allowedSites()),
     group(T.tracking,
       setting('clean_links',row(T.clean_links,T.clean_links_hint,toggle('clean_links'))),
       setting('other_cookies',row(T.other_cookies,T.other_cookies_hint,choice('other_cookies',[['allow',T.other_cookies_allow],['trackers',T.other_cookies_trackers],['all',T.other_cookies_all]]))),
       setting('gpc',row(T.gpc,T.gpc_hint,toggle('gpc'))),
       setting('fingerprint',row(T.fingerprint,T.fingerprint_hint,toggle('fingerprint')))),
-    group(T.connection,connectionRows()),
-    group(null,restartRow),
+    group(T.connection,has('connection')&&connectionRows()),
+    group(null,has('connection')&&restartRow),
     group(T.security,
       setting('https_only',row(T.https_only,T.https_only_hint,toggle('https_only'))),
       setting('smartscreen',row(T.smartscreen,T.smartscreen_hint,toggle('smartscreen')))),
@@ -684,29 +686,33 @@ const sections={
       group(null,openTypes())]}],
   favorites:['\uE734',T.favorites,()=>[
     group(null,
-      importRow(),
+      has('import')&&importRow(),
       row(T.manage_favorites,T.manage_favorites_hint,textLink(T.open,()=>send('open_page','favorites'))))]],
   shortcuts:['\uE765',T.shortcuts,()=>[
     ...[...Map.groupBy(commands,c=>c.group)].map(([title,v])=>group(title,...v.map(commandRow))),
-    group(T.general,...[[T.tab_by_number,'Ctrl','1\u20139'],[T.open_glance,'Alt',T.key_click],[T.open_beside,'Alt','Shift',T.key_click],[T.zoom_in,'Ctrl','+'],[T.zoom_out,'Ctrl','\u2212'],[T.zoom_reset,'Ctrl','0']].map(shortcut))]],
+    group(T.general,...[[T.tab_by_number,'Ctrl','1\u20139'],...has('glance')?[[T.open_glance,'Alt',T.key_click],[T.open_beside,'Alt','Shift',T.key_click]]:[],[T.zoom_in,'Ctrl','+'],[T.zoom_out,'Ctrl','\u2212'],[T.zoom_reset,'Ctrl','0']].map(shortcut))]],
   about:['\uE946',T.about,()=>[
     group(null,el('div',{class:'brand'},lily(),el('div',null,el('b',null,'Lys'),el('p',null,T.about_text))),
-      row(T.version,D.version,textLink(T.news_start,()=>send('open_page','news'))),row(T.engine,null,el('span',null,'WebView2 '+D.engine))),
-    group(null,...updateRows()),
-    group(null,row(T.welcome_again,T.welcome_again_hint,textLink(T.open,()=>send('open_page','welcome'))),
+      row(T.version,D.version,textLink(T.news_start,()=>send('open_page','news'))),row(T.engine,null,el('span',null,(D.engineName||'WebView2')+' '+D.engine))),
+    group(null,...has('updates')?updateRows():[]),
+    group(null,has('welcome')&&row(T.welcome_again,T.welcome_again_hint,textLink(T.open,()=>send('open_page','welcome'))),
       row(T.report,T.report_hint,button(T.report_action,report)),
       row(T.legal,T.legal_hint,textLink(T.open,()=>send('open_page','legal'))),
       row(T.data_folder,T.data_folder_hint,textLink(T.open_folder,()=>send('open_data'))),
       row(T.reset,T.reset_hint,button(T.reset_action,()=>dialog(T.reset,el('p',null,T.reset_hint),T.reset_action,()=>send('reset')),{class:'danger'})))]],
 };
 
+for(const id of Object.keys(sections))if(!has(id))delete sections[id];
+/* Without the groups that have nothing to show. */
+const parts=make=>make().filter(g=>g&&(!g.matches('.group')||g.querySelector(':scope>:not(h2)')));
+
 function draw(){
   const q=fold(search.value.trim()),has=text=>q.split(/\s+/).every(w=>text.includes(w));
   nav(Object.entries(sections).map(([id,[g,t]])=>[id,g,t,null,0,id==='account'&&account.closed&&T.soon]),q?'':view,id=>{stopRecording();search.value='';search.dispatchEvent(new Event('input'));view=id;scrollTo(0,0);draw();enter($('list'));send('section',id);opened(id)});
-  if(!q)return $('list').replaceChildren(...sections[view][2]());
+  if(!q)return $('list').replaceChildren(...parts(sections[view][2]));
   const found=[];
   for(const [,t,make] of Object.values(sections)){
-    const groups=make().filter(g=>{
+    const groups=parts(make).filter(g=>{
       const title=fold(t+' '+(g.querySelector('h2')?.textContent||''))+' '+(g.words||'');
       if(has(title))return true;
       const rows=[...g.children].filter(r=>r.words!=null);

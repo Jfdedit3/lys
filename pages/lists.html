@@ -40,7 +40,7 @@ const pages={
       nav([['all','\uE81C',T.all],['today','\uE8BF',name(0)],['yesterday','\uE787',name(-1)],['week','\uE8C0',T.last_7_days],['older','\uE823',T.older]]
         .map(([id,g,l])=>[id,g,l,items.filter(x=>this.in(id,x)).length]),view,choose);
       $('tools').hidden=!items.length;
-      if(!items.length)return empty('\uE81C',T.history_empty,T.history_empty_hint,textLink(T.import_title,importData));
+      if(!items.length)return empty('\uE81C',T.history_empty,T.history_empty_hint,!D.absent?.includes('import')&&textLink(T.import_title,importData));
       const v=items.filter(x=>this.in(view,x)&&matches(x));
       if(!v.length)return nothing();
       const out=document.createDocumentFragment();let last,ul;
@@ -68,7 +68,7 @@ const pages={
       $('tools').append(button(T.add,()=>this.edit(),{icon:'\uE710',class:'tall main'}),round('\uE712',T.more,e=>menu(e,[
         ...this.path()?[...this.folderMenu(this.path()),null]:[],
         ['\uE8CB',T.sort_name,()=>{const old=items;save([...items].sort((a,b)=>(a.title||host(a.url)).localeCompare(b.title||host(b.url),lang)));toast(T.sorted,()=>save(old))}],null,
-        ['\uE774',T.import_title,importData],['\uE896',T.import_file,()=>this.file.click()],
+        ...D.absent?.includes('import')?[]:[['\uE774',T.import_title,importData]],['\uE896',T.import_file,()=>this.file.click()],
         ['\uE898',T.export,()=>this.export()]])));
       this.file=el('input',{type:'file',accept:'.html,.htm',hidden:true,onchange:async()=>{
         const f=this.file.files[0];this.file.value='';if(!f)return;
@@ -89,7 +89,7 @@ const pages={
       if(view[0]==='#'?!tags.includes(view.slice(1)):view!=='all'&&!folders.some(f=>f.id===view))view='all';
       nav([['all','\uE734',T.all_favorites,items.length],...folders.map(f=>[f.id,'\uE8B7',f.path.at(-1),f.count,f.path.length-1]),...tags.map(n=>['#'+n,'\uE8EC',n,items.filter(x=>x.tags.includes(n)).length])],view,choose);
       [[],...folders.map(f=>f.path)].forEach((p,i)=>this.target($('nav').children[i],p));
-      if(!items.length)return empty('\uE734',T.favorites_empty,T.favorites_empty_hint,button(T.add_favorite,()=>this.edit(),{class:'main'}),textLink(T.import_title,importData));
+      if(!items.length)return empty('\uE734',T.favorites_empty,T.favorites_empty_hint,button(T.add_favorite,()=>this.edit(),{class:'main'}),!D.absent?.includes('import')&&textLink(T.import_title,importData));
       const path=this.path()||[],tag=view[0]==='#'&&view.slice(1),v=items.filter(x=>(tag?x.tags.includes(tag):within(x.folder,path))&&matches(x));
       if(!v.length)return nothing();
       const sortable=!search.value.trim();

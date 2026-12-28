@@ -107,12 +107,68 @@ pub fn is_dangerous(kind: &str) -> bool {
     LINUX.contains(&kind) || OTHERS.contains(&kind)
 }
 
-/// Shows a folder in the file manager.
-pub fn open_folder(folder: &Path) {
-    let started = Command::new("xdg-open").arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).spawn();
+fn start(program: &str, arguments: &[&std::ffi::OsStr]) {
+    let started = Command::new(program).args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).spawn();
     if let Ok(mut child) = started {
         std::thread::spawn(move || child.wait());
     }
+}
+/// Shows a folder in the file manager.
+pub fn open_folder(folder: &Path) {
+    start("xdg-open", &[folder.as_os_str()]);
+}
+/// Opens a file with its program. Shows its folder instead when it could run by itself.
+pub fn open_file(file: &Path) {
+    let kind = file.extension().map_or(String::new(), |e| e.to_string_lossy().to_lowercase());
+    if is_dangerous(&kind) || kind.is_empty() {
+        return show_file(file);
+    }
+    start("xdg-open", &[file.as_os_str()]);
+}
+/// Shows a file, selected in its folder where the file manager can do so.
+pub fn show_file(file: &Path) {
+    let file = file.to_path_buf();
+    std::thread::spawn(move || {
+        let path = crate::store::encode(&file.to_string_lossy()).replace("%2F", "/");
+        let shown = Command::new("dbus-send")
+            .args(["--session", "--print-reply", "--reply-timeout=3000", "--dest=org.freedesktop.FileManager1"])
+            .args(["/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
+            .args([format!("array:string:file://{path}").as_str(), "string:"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !shown.is_ok_and(|s| s.success())
+            && let Some(folder) = file.parent()
+        {
+            open_folder(folder);
+        }
+    });
+}
+/// Whether the desktop asks for dark windows.
+pub fn prefers_dark() -> bool {
+    let asked = Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "color-scheme"]).output();
+    // Lys is dark where the desktop does not say.
+    asked.map_or(true, |o| !o.status.success() || String::from_utf8_lossy(&o.stdout).contains("dark"))
+}
+/// Name of the system, for the reports.
+pub fn system_name() -> String {
+    let text = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let name = text.lines().find_map(|l| l.strip_prefix("PRETTY_NAME="));
+    name.map_or("Linux".into(), |n| n.trim_matches('"').to_string())
+}
+/// Starts Lys with the same profile, once this copy is closed.
+pub fn start_again() {
+    let Ok(program) = std::env::current_exe() else { return };
+    let mut arguments = vec![];
+    let mut given = std::env::args_os().skip(1);
+    while let Some(a) = given.next() {
+        if a == "--profile" {
+            arguments.extend([Some(a), given.next()].into_iter().flatten());
+        } else if a.to_string_lossy().starts_with("--") {
+            arguments.push(a);
+        }
+    }
+    let _ = Command::new(program).args(arguments).spawn();
 }
 
 #[cfg(test)]

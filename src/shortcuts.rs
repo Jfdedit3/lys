@@ -1,9 +1,12 @@
 //! Keyboard shortcuts of the app, which the user can change.
-use crate::app::{Action, Tool};
+use crate::app::Action;
+#[cfg(windows)]
+use crate::app::Tool;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
 };
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// Shortcuts that the user chose, by command. An empty one switches the command off.
@@ -21,6 +24,7 @@ pub struct Command {
 const fn command(name: &'static str, group: &'static str, keys: &'static str, action: Action) -> Command {
     Command { name, group, keys, action }
 }
+#[cfg(windows)]
 pub const COMMANDS: [Command; 38] = [
     command("new_tab", "tabs", "Ctrl+T", Action::NewTab),
     command("new_window", "tabs", "Ctrl+N", Action::NewWindow),
@@ -62,6 +66,35 @@ pub const COMMANDS: [Command; 38] = [
     command("settings", "menu", "Ctrl+,", Action::OpenSettings),
 ];
 
+/// Those that the version for Linux has. Its desktops keep Ctrl+Alt with the arrows for themselves.
+#[cfg(not(windows))]
+pub const COMMANDS: [Command; 24] = [
+    command("new_tab", "tabs", "Ctrl+T", Action::NewTab),
+    command("close_tab", "tabs", "Ctrl+W Ctrl+F4", Action::CloseTab),
+    command("reopen_closed", "tabs", "Ctrl+Shift+T", Action::ReopenTab),
+    command("next_tab", "tabs", "Ctrl+Tab Ctrl+PageDown", Action::Next(true)),
+    command("previous_tab", "tabs", "Ctrl+Shift+Tab Ctrl+PageUp", Action::Next(false)),
+    command("move_tab_up", "tabs", "Ctrl+Shift+PageUp", Action::Move(false)),
+    command("move_tab_down", "tabs", "Ctrl+Shift+PageDown", Action::Move(true)),
+    command("next_space", "spaces", "Ctrl+Alt+PageDown", Action::NextSpace(true)),
+    command("previous_space", "spaces", "Ctrl+Alt+PageUp", Action::NextSpace(false)),
+    command("new_space", "spaces", "", Action::NewSpace),
+    command("go_to_address", "navigation", "Ctrl+L Ctrl+K Alt+D F6", Action::Address),
+    command("home_page", "navigation", "Alt+Home", Action::Home),
+    command("full_screen", "navigation", "F11", Action::FullScreen),
+    command("find", "page_tools", "Ctrl+F", Action::Find),
+    command("find_next", "page_tools", "F3 Ctrl+G", Action::FindStep(true)),
+    command("find_previous", "page_tools", "Shift+F3 Ctrl+Shift+G", Action::FindStep(false)),
+    command("devtools", "page_tools", "Ctrl+Shift+I", Action::Tools),
+    command("add_favorite", "menu", "Ctrl+D", Action::Favorite),
+    command("favorites", "menu", "Ctrl+Shift+O", Action::Page("favorites")),
+    command("reading", "menu", "", Action::Page("reading")),
+    command("history", "menu", "Ctrl+H", Action::Page("history")),
+    command("downloads", "menu", "Ctrl+J", Action::Page("downloads")),
+    command("toggle_sidebar", "menu", "Ctrl+B", Action::Sidebar),
+    command("settings", "menu", "Ctrl+,", Action::Page("settings")),
+];
+
 /// What the engine or the pages do with these.
 const OF_PAGES: [&str; 15] = [
     "Ctrl+A", "Ctrl+C", "Ctrl+P", "Ctrl+R", "Ctrl+S", "Ctrl+U", "Ctrl+V", "Ctrl+X", "Ctrl+Y", "Ctrl+Z", "Ctrl+0",
@@ -86,6 +119,11 @@ static COMMANDS_REF: &[Command] = &COMMANDS;
 fn all_keys(c: &Command, changes: &Changes) -> Vec<String> {
     let keys = changes.get(c.name).map_or(c.keys, |k| k.as_str());
     keys.split(' ').filter(|k| !k.is_empty()).map(String::from).collect()
+}
+/// Every shortcut with what it does, for the engine of Linux.
+#[cfg(not(windows))]
+pub fn list(changes: &Changes) -> Vec<(String, Action)> {
+    COMMANDS_REF.iter().flat_map(|c| all_keys(c, changes).into_iter().map(|k| (k, c.action))).collect()
 }
 /// Shortcut shown for a command, empty when it has none.
 pub fn shown(c: &Command, changes: &Changes) -> String {
@@ -135,28 +173,27 @@ pub fn set(name: &str, keys: Option<String>, changes: &mut Changes) {
     }
 }
 
-/// Writes a shortcut down. `None` for the keys that cannot be one.
+/// Writes a shortcut down, from the code that Windows and the web give to its key. `None` for the keys that cannot be one.
 pub fn write(ctrl: bool, alt: bool, shift: bool, key: u32) -> Option<String> {
-    let k = VIRTUAL_KEY(u16::try_from(key).ok()?);
-    let name = match k {
-        VK_TAB => "Tab".into(),
-        VK_ESCAPE => "Esc".into(),
-        VK_SPACE => "Space".into(),
-        VK_PRIOR => "PageUp".into(),
-        VK_NEXT => "PageDown".into(),
-        VK_HOME => "Home".into(),
-        VK_END => "End".into(),
-        VK_LEFT => "Left".into(),
-        VK_RIGHT => "Right".into(),
-        VK_UP => "Up".into(),
-        VK_DOWN => "Down".into(),
-        VK_INSERT => "Insert".into(),
-        VK_DELETE => "Delete".into(),
-        VK_OEM_COMMA => ",".into(),
-        VK_OEM_PERIOD => ".".into(),
-        VK_OEM_PLUS => "+".into(),
-        VK_OEM_MINUS => "-".into(),
-        _ if (VK_F1.0..=VK_F24.0).contains(&k.0) => format!("F{}", k.0 - VK_F1.0 + 1),
+    let name = match key {
+        0x09 => "Tab".into(),
+        0x1b => "Esc".into(),
+        0x20 => "Space".into(),
+        0x21 => "PageUp".into(),
+        0x22 => "PageDown".into(),
+        0x23 => "End".into(),
+        0x24 => "Home".into(),
+        0x25 => "Left".into(),
+        0x26 => "Up".into(),
+        0x27 => "Right".into(),
+        0x28 => "Down".into(),
+        0x2d => "Insert".into(),
+        0x2e => "Delete".into(),
+        0xbb => "+".into(),
+        0xbc => ",".into(),
+        0xbd => "-".into(),
+        0xbe => ".".into(),
+        0x70..=0x87 => format!("F{}", key - 0x6f),
         _ => char::from_u32(key).filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())?.to_string(),
     };
     let held = [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")];
@@ -171,6 +208,7 @@ pub fn is_usable(keys: &str) -> bool {
 }
 
 /// Command of a key that was just pressed.
+#[cfg(windows)]
 pub fn pressed(key: u32) -> Option<Action> {
     if RECORDING.get() {
         return None;
@@ -199,6 +237,7 @@ mod tests {
             }
         }
     }
+    #[cfg(windows)]
     #[test]
     fn a_shortcut_has_one_command() {
         let mut v = Changes::new();
@@ -217,8 +256,8 @@ mod tests {
     #[test]
     fn writes_shortcuts() {
         assert_eq!(write(true, false, true, 'N' as u32).as_deref(), Some("Ctrl+Shift+N"));
-        assert_eq!(write(false, false, false, VK_F11.0 as u32).as_deref(), Some("F11"));
-        assert_eq!(write(true, false, false, VK_SHIFT.0 as u32), None);
+        assert_eq!(write(false, false, false, 0x7a).as_deref(), Some("F11"));
+        assert_eq!(write(true, false, false, 0x10), None);
         assert!(!is_usable("Shift+A") && !is_usable("F") && is_usable("Shift+F6"));
     }
 }

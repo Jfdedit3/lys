@@ -1,14 +1,16 @@
 //! Everything that talks to Chromium about the pages. What happens in it becomes an `Event`, which `App` gets later:
 //! CEF calls back in the middle of its own functions, sometimes while `App` is running them.
+use crate::i18n::t;
 use crate::{
-    app,
+    app::{self, Command},
     blocker::{Blocker, Verdict},
-    links, store,
+    bridge, links,
+    store::{self, DownloadState},
 };
 use cef::{rc::*, wrapper::stream_resource_handler::StreamResourceHandler, *};
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     ffi::{CString, c_char},
     sync::{
         Arc, LazyLock, Mutex, MutexGuard,
@@ -40,11 +42,29 @@ pub enum Event {
     FullScreen(Page, bool),
     Blocked(Page),
     Open(String, bool),
-    /// Name, percentage when it is known, and whether it is over.
-    Download(String, Option<i32>, bool),
+    /// Its state, with what stops it and puts it on hold.
+    Download(Progress, Option<DownloadItemCallback>),
     Command(app::Command),
+    /// A page of Lys has to be written.
+    Wanted(String, bridge::Asked),
+    /// A page of Lys, by its name, sent this.
+    Said(Page, String, String),
+    /// The sidebar shows what has changed.
+    Side,
+    /// The same for the lists of downloads.
+    Lists,
     AddressTyped,
     AddressLeft,
+    FindTyped,
+    FindLeft,
+    Found(i32, i32),
+    /// A page asks for something, by the names of their texts.
+    Asks(Page, String, Vec<&'static str>, Answer),
+    /// The user chose what a menu of a page offers.
+    Menu(app::Command, String),
+    /// The user chose a folder for the downloads.
+    Folder(String),
+    Crashed(Page),
     CloseAsked,
     /// The engine has put its own colors back.
     Colors,
@@ -52,10 +72,39 @@ pub enum Event {
     Save,
 }
 
+/// What answers a page.
+#[derive(Clone)]
+pub enum Answer {
+    Prompt(PermissionPromptCallback),
+    Media(MediaAccessCallback, u32),
+}
+impl Answer {
+    pub fn give(self, yes: bool) {
+        match self {
+            Answer::Prompt(c) => {
+                c.cont(if yes { PermissionRequestResult::ACCEPT } else { PermissionRequestResult::DENY })
+            }
+            Answer::Media(c, asked) if yes => c.cont(asked),
+            Answer::Media(c, _) => c.cancel(),
+        }
+    }
+}
+/// A download, as the engine sees it. Its number is only good until Lys closes.
+#[derive(Clone)]
+pub struct Progress {
+    pub number: u32,
+    pub url: String,
+    pub path: String,
+    pub state: DownloadState,
+    pub received: i64,
+    pub total: i64,
+}
+
 /// Filters requests on the thread of the network, and prepares pages on the one of the interface.
 static BLOCKER: LazyLock<Mutex<Blocker>> = LazyLock::new(Mutex::default);
 static ASK_NOT_TO_SELL: AtomicBool = AtomicBool::new(false);
 static CLEAN_LINKS: AtomicBool = AtomicBool::new(false);
+static ASK_DOWNLOAD: AtomicBool = AtomicBool::new(false);
 pub fn blocker() -> MutexGuard<'static, Blocker> {
     BLOCKER.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -78,7 +127,7 @@ pub fn post_later(event: Event, delay: Duration) {
 pub fn text(s: Option<&CefString>) -> String {
     s.map(ToString::to_string).unwrap_or_default()
 }
-fn owned(s: CefStringUserfree) -> String {
+pub fn owned(s: CefStringUserfree) -> String {
     CefString::from(&s).to_string()
 }
 fn page(b: Option<&mut Browser>) -> Page {
@@ -88,12 +137,22 @@ fn page(b: Option<&mut Browser>) -> Page {
 pub fn follow(s: &store::Settings) {
     ASK_NOT_TO_SELL.store(s.gpc, Ordering::Relaxed);
     CLEAN_LINKS.store(s.clean_links, Ordering::Relaxed);
+    ASK_DOWNLOAD.store(s.ask_download, Ordering::Relaxed);
+    DOWNLOADS.set(s.download_folder.clone());
     blocker().follow(s);
+}
+/// Reads the lists of the blocker again, on another thread.
+pub fn prepare_lists(s: &store::Settings) {
     if s.blocker {
         crate::blocker::prepare(s, |rules| {
             blocker().load(&rules);
         });
     }
+}
+/// Such as `158.0.8127.108`.
+pub fn version() -> &'static str {
+    let all = std::str::from_utf8(sys::CEF_VERSION).unwrap_or_default().trim_end_matches('\0');
+    all.rsplit_once("chromium-").map_or(all, |x| x.1)
 }
 
 /// Name that the filter lists give to a kind of request.
@@ -177,8 +236,45 @@ thread_local! {
     static LIVE: Cell<u32> = const { Cell::new(0) };
     /// Holds the pages of the window.
     static PAGES: RefCell<Option<Panel>> = const { RefCell::new(None) };
+    /// Folder that the user chose, or nothing.
+    static DOWNLOADS: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Page of Lys that a browser is about to open.
+    static ALLOWED: RefCell<HashMap<Page, String>> = RefCell::default();
+    /// The same for the browsers that do not exist yet.
+    static EXPECTED: RefCell<Vec<String>> = RefCell::default();
     /// The next page that opens stays behind.
     static BEHIND: Cell<bool> = const { Cell::new(false) };
+}
+/// Lets a browser open a page of Lys, once.
+pub fn allow_page(page: Page, url: &str) {
+    ALLOWED.with_borrow_mut(|a| a.insert(page, url.into()));
+}
+/// Whether a site is behind this, which has nothing to do with the pages of Lys.
+fn is_forbidden(b: &Browser, f: &Frame, r: &Request, url: &str, is_redirect: bool) -> bool {
+    let allowed = ALLOWED.with_borrow_mut(|a| a.remove(&b.identifier())).is_some_and(|u| u == url);
+    if !url.starts_with(bridge::ORIGIN) {
+        return false;
+    }
+    let now = owned(f.url());
+    let again =
+        r.transition_type().get_raw() & sys::cef_transition_type_t::TT_FORWARD_BACK_FLAG as u32 != 0 || now == url;
+    // A page that another one opened also starts empty.
+    let first = || {
+        EXPECTED.with_borrow_mut(|e| {
+            let at = e.iter().position(|u| u == url)?;
+            Some(e.remove(at))
+        })
+    };
+    let known = allowed || again || now.starts_with(bridge::ORIGIN) || now.is_empty() && first().is_some();
+    f.is_main() == 0 || is_redirect || !known
+}
+/// Takes back the scripts of the blocker, which follow settings that have changed.
+pub fn forget_scripts(b: &Browser) {
+    if SCRIPTS.with_borrow_mut(|s| s.remove(&b.identifier())).is_some()
+        && let Some(h) = b.host()
+    {
+        h.execute_dev_tools_method(0, Some(&"Page.disable".into()), None);
+    }
 }
 /// Adds what the lists have for a site, before the page starts. The script checks the site by itself.
 fn prepare_page(b: &Browser, url: &str) {
@@ -208,10 +304,13 @@ wrap_request_handler! {
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
             _user_gesture: i32,
-            _is_redirect: i32,
+            is_redirect: i32,
         ) -> i32 {
             let (Some(b), Some(f), Some(r)) = (browser, frame, request) else { return 0 };
             let url = owned(r.url());
+            if is_forbidden(b, f, r, &url, is_redirect != 0) {
+                return 1;
+            }
             if f.is_main() != 0
                 && CLEAN_LINKS.load(Ordering::Relaxed)
                 && owned(r.method()) == "GET"
@@ -226,20 +325,35 @@ wrap_request_handler! {
                     return 1;
                 }
             }
-            prepare_page(b, &url);
+            if store::is_web(&url) {
+                prepare_page(b, &url);
+            }
             0
         }
         fn on_open_urlfrom_tab(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             target_url: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             _user_gesture: i32,
         ) -> i32 {
             // Middle click, and Ctrl with a click.
-            post(Event::Open(text(target_url), target_disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB));
+            let url = text(target_url);
+            let by_lys = frame.is_some_and(|f| owned(f.url()).starts_with(bridge::ORIGIN));
+            if by_lys || !url.starts_with(bridge::ORIGIN) {
+                post(Event::Open(url, target_disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB));
+            }
             1
+        }
+        fn on_render_process_terminated(
+            &self,
+            browser: Option<&mut Browser>,
+            _status: TerminationStatus,
+            _error_code: i32,
+            _error_string: Option<&CefString>,
+        ) {
+            post(Event::Crashed(page(browser)));
         }
         fn resource_request_handler(
             &self,
@@ -264,7 +378,7 @@ wrap_life_span_handler! {
             _browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: i32,
-            _target_url: Option<&CefString>,
+            target_url: Option<&CefString>,
             _target_frame_name: Option<&CefString>,
             target_disposition: WindowOpenDisposition,
             user_gesture: i32,
@@ -277,7 +391,7 @@ wrap_life_span_handler! {
         ) -> i32 {
             BEHIND.set(target_disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB);
             // Nothing opens without a click.
-            (user_gesture == 0) as i32
+            (user_gesture == 0 || text(target_url).starts_with(bridge::ORIGIN)) as i32
         }
         fn on_after_created(&self, _browser: Option<&mut Browser>) {
             LIVE.set(LIVE.get() + 1);
@@ -292,6 +406,7 @@ wrap_life_span_handler! {
             let id = page(browser);
             SCRIPTS.with_borrow_mut(|s| s.remove(&id));
             CLEANED.with_borrow_mut(|c| c.remove(&id));
+            ALLOWED.with_borrow_mut(|a| a.remove(&id));
             post(Event::Gone(id));
         }
     }
@@ -375,11 +490,11 @@ wrap_download_handler! {
             suggested_name: Option<&CefString>,
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> i32 {
-            let folder = crate::desktop::downloads_folder();
+            let folder = downloads_folder();
             let _ = std::fs::create_dir_all(&folder);
             if let Some(c) = callback {
                 let path = file_for(&folder, &text(suggested_name));
-                c.cont(Some(&path.to_string_lossy().as_ref().into()), 0);
+                c.cont(Some(&path.to_string_lossy().as_ref().into()), ASK_DOWNLOAD.load(Ordering::Relaxed) as i32);
             }
             1
         }
@@ -387,15 +502,34 @@ wrap_download_handler! {
             &self,
             _browser: Option<&mut Browser>,
             item: Option<&mut DownloadItem>,
-            _callback: Option<&mut DownloadItemCallback>,
+            callback: Option<&mut DownloadItemCallback>,
         ) {
             let Some(d) = item else { return };
             let path = owned(d.full_path());
-            let Some(name) = path.rsplit('/').next().filter(|n| !n.is_empty()) else { return };
-            let percent = Some(d.percent_complete()).filter(|p| *p >= 0);
-            post(Event::Download(name.into(), percent, d.is_in_progress() == 0));
+            // The user has not chosen a place yet.
+            if path.is_empty() {
+                return;
+            }
+            let state = if d.is_complete() != 0 {
+                DownloadState::Done
+            } else if d.is_canceled() != 0 || d.is_interrupted() != 0 {
+                DownloadState::Stopped
+            } else if d.is_paused() != 0 {
+                DownloadState::Paused
+            } else {
+                DownloadState::Running
+            };
+            let url = owned(d.original_url());
+            let (received, total) = (d.received_bytes(), d.total_bytes());
+            let url = if store::is_web(&url) { url } else { String::new() };
+            post(Event::Download(Progress { number: d.id(), url, path, state, received, total }, callback.cloned()));
         }
     }
+}
+/// Where the files go.
+pub fn downloads_folder() -> std::path::PathBuf {
+    let chosen = DOWNLOADS.with_borrow(|d| std::path::PathBuf::from(d));
+    if chosen.is_dir() { chosen } else { crate::desktop::downloads_folder() }
 }
 /// The name comes from a site, which must not choose the folder or hide the file.
 fn file_for(folder: &std::path::Path, suggested: &str) -> std::path::PathBuf {
@@ -421,6 +555,216 @@ wrap_focus_handler! {
     }
 }
 
+wrap_find_handler! {
+    struct Finds {}
+    impl FindHandler {
+        fn on_find_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            _identifier: i32,
+            count: i32,
+            _selection_rect: Option<&Rect>,
+            active_match_ordinal: i32,
+            _final_update: i32,
+        ) {
+            post(Event::Found(active_match_ordinal, count));
+        }
+    }
+}
+
+/// What a page can ask for, with the names of their texts. The engine refuses the others by itself.
+const ASKED: [(PermissionRequestTypes, &str); 9] = [
+    (PermissionRequestTypes::CAMERA_STREAM, "camera"),
+    (PermissionRequestTypes::MIC_STREAM, "microphone"),
+    (PermissionRequestTypes::GEOLOCATION, "location"),
+    (PermissionRequestTypes::NOTIFICATIONS, "notifications"),
+    (PermissionRequestTypes::CLIPBOARD, "clipboard"),
+    (PermissionRequestTypes::MULTIPLE_DOWNLOADS, "many_downloads"),
+    (PermissionRequestTypes::FILE_SYSTEM_ACCESS, "edit_files"),
+    (PermissionRequestTypes::MIDI_SYSEX, "midi"),
+    (PermissionRequestTypes::WINDOW_MANAGEMENT, "screens"),
+];
+/// Names of what is asked, or nothing when a part of it is unknown.
+fn asked_names(bits: u32, known: &[(u32, &'static str)]) -> Option<Vec<&'static str>> {
+    let all = known.iter().fold(0, |all, k| all | k.0);
+    let names: Vec<_> = known.iter().filter(|k| bits & k.0 != 0).map(|k| k.1).collect();
+    (bits & !all == 0 && !names.is_empty()).then_some(names)
+}
+wrap_permission_handler! {
+    struct Permissions {}
+    impl PermissionHandler {
+        fn on_request_media_access_permission(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> i32 {
+            let known = [
+                (MediaAccessPermissionTypes::DEVICE_VIDEO_CAPTURE.get_raw(), "camera"),
+                (MediaAccessPermissionTypes::DEVICE_AUDIO_CAPTURE.get_raw(), "microphone"),
+            ];
+            let (Some(names), Some(c)) = (asked_names(requested_permissions, &known), callback) else { return 0 };
+            let answer = Answer::Media(c.clone(), requested_permissions);
+            post(Event::Asks(page(browser), text(requesting_origin), names, answer));
+            1
+        }
+        fn on_show_permission_prompt(
+            &self,
+            browser: Option<&mut Browser>,
+            _prompt_id: u64,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> i32 {
+            let known = ASKED.map(|(kind, name)| (kind.get_raw(), name));
+            let (Some(names), Some(c)) = (asked_names(requested_permissions, &known), callback) else { return 0 };
+            post(Event::Asks(page(browser), text(requesting_origin), names, Answer::Prompt(c.clone())));
+            1
+        }
+    }
+}
+
+/// Entries that the engine does not have, by their place after the first number left to the application.
+const MENU: [Command; 6] =
+    [Command::OpenLink, Command::CopyText, Command::OpenPicture, Command::SavePicture, Command::Search, Command::Tools];
+wrap_context_menu_handler! {
+    struct Menus {}
+    impl ContextMenuHandler {
+        fn on_before_context_menu(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            model: Option<&mut MenuModel>,
+        ) {
+            use sys::cef_menu_id_t as id;
+            let (Some(p), Some(m)) = (params, model) else { return };
+            let editable = p.is_editable() != 0;
+            if owned(p.page_url()).starts_with(bridge::ORIGIN) {
+                if !editable {
+                    m.clear();
+                }
+                return;
+            }
+            // That of the engine also has the words of the spell checker.
+            if !editable {
+                m.clear();
+                let own = |c: Command, name: &str| {
+                    if let Some(i) = MENU.iter().position(|x| *x == c) {
+                        m.add_item(id::MENU_ID_USER_FIRST as i32 + i as i32, Some(&t(name).as_str().into()));
+                    }
+                };
+                let usual = |i: id, name: &str| m.add_item(i as i32, Some(&t(name).as_str().into()));
+                let selected = owned(p.selection_text());
+                let (link, picture) = (owned(p.link_url()), p.media_type() == ContextMenuMediaType::IMAGE);
+                if store::is_web(&link) {
+                    own(Command::OpenLink, "open_in_new_tab");
+                    own(Command::CopyText, "copy_link");
+                    m.add_separator();
+                }
+                if picture && store::is_web(&owned(p.source_url())) {
+                    own(Command::OpenPicture, "open_in_new_tab");
+                    own(Command::SavePicture, "save_picture");
+                    m.add_separator();
+                }
+                if !selected.trim().is_empty() {
+                    usual(id::MENU_ID_COPY, "copy");
+                    let words: String = selected.trim().chars().take(30).collect();
+                    let label = t("search_for").replace("{0}", &words);
+                    m.add_item(id::MENU_ID_USER_FIRST as i32 + 4, Some(&label.as_str().into()));
+                    m.add_separator();
+                }
+                if link.is_empty() && !picture && selected.trim().is_empty() {
+                    usual(id::MENU_ID_BACK, "back");
+                    usual(id::MENU_ID_FORWARD, "go_forward");
+                    usual(id::MENU_ID_RELOAD, "reload");
+                    m.add_separator();
+                    usual(id::MENU_ID_SELECT_ALL, "select_all");
+                    usual(id::MENU_ID_PRINT, "print");
+                    m.add_separator();
+                }
+                own(Command::Tools, "devtools");
+                if let Some(b) = frame.and_then(|f| f.browser()) {
+                    m.set_enabled(id::MENU_ID_BACK as i32, b.can_go_back());
+                    m.set_enabled(id::MENU_ID_FORWARD as i32, b.can_go_forward());
+                }
+            }
+        }
+        fn on_context_menu_command(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            command_id: i32,
+            _event_flags: EventFlags,
+        ) -> i32 {
+            let first = sys::cef_menu_id_t::MENU_ID_USER_FIRST as i32;
+            let command = usize::try_from(command_id - first).ok().and_then(|i| MENU.get(i));
+            let (Some(p), Some(c)) = (params, command) else { return 0 };
+            let about = match c {
+                Command::OpenLink | Command::CopyText => owned(p.link_url()),
+                Command::OpenPicture | Command::SavePicture => owned(p.source_url()),
+                _ => owned(p.selection_text()),
+            };
+            post(Event::Menu(*c, about));
+            1
+        }
+    }
+}
+
+wrap_run_file_dialog_callback! {
+    struct FolderChosen {}
+    impl RunFileDialogCallback {
+        fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
+            if let Some(path) = file_paths.and_then(first) {
+                post(Event::Folder(path));
+            }
+        }
+    }
+}
+pub fn pick_folder(b: &Browser, now: &str) {
+    if let Some(h) = b.host() {
+        let mode = FileDialogMode::OPEN_FOLDER;
+        h.run_file_dialog(mode, None, Some(&now.into()), None, Some(&mut FolderChosen::new()));
+    }
+}
+
+/// The engine counts microseconds from 1601.
+const EPOCH: i64 = 11_644_473_600_000_000;
+wrap_cookie_visitor! {
+    struct Forget { since: i64 }
+    impl CookieVisitor {
+        fn visit(&self, cookie: Option<&Cookie>, _count: i32, _total: i32, delete_cookie: Option<&mut i32>) -> i32 {
+            if let (Some(c), Some(d)) = (cookie, delete_cookie) {
+                *d = (c.creation.val >= self.since) as i32;
+            }
+            1
+        }
+    }
+}
+/// Deletes the cookies made after a time, in seconds, and all that some sites have stored.
+pub fn clear_sites(b: &Browser, since: u64, origins: &BTreeSet<String>) {
+    if let Some(m) = cookie_manager_get_global_manager(None) {
+        let since = if since == 0 { 0 } else { since as i64 * 1_000_000 + EPOCH };
+        m.visit_all_cookies(Some(&mut Forget::new(since)));
+    }
+    let Some(h) = b.host() else { return };
+    for o in origins {
+        let Some(mut v) = dictionary_value_create() else { return };
+        v.set_string(Some(&"origin".into()), Some(&o.as_str().into()));
+        let kinds = "local_storage,indexeddb,service_workers,cache_storage,file_systems";
+        v.set_string(Some(&"storageTypes".into()), Some(&kinds.into()));
+        h.execute_dev_tools_method(0, Some(&"Storage.clearDataForOrigin".into()), Some(&mut v));
+    }
+}
+pub fn clear_cache() {
+    if let Some(c) = request_context_get_global_context() {
+        c.clear_http_cache(None);
+    }
+}
+
 wrap_client! {
     struct Handlers {
         requests: RequestHandler,
@@ -436,6 +780,24 @@ wrap_client! {
         }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
             Some(self.life.clone())
+        }
+        fn on_process_message_received(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> i32 {
+            bridge::receive(page(browser), frame, message) as i32
+        }
+        fn find_handler(&self) -> Option<FindHandler> {
+            Some(Finds::new())
+        }
+        fn permission_handler(&self) -> Option<PermissionHandler> {
+            Some(Permissions::new())
+        }
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+            Some(Menus::new())
         }
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(self.focus.clone())
@@ -513,6 +875,9 @@ pub fn create_page(tab: u64, url: &str) -> Option<BrowserView> {
         Downloads::new(),
         Focus::new(),
     ));
+    if url.starts_with(bridge::ORIGIN) {
+        EXPECTED.with_borrow_mut(|e| e.push(url.into()));
+    }
     let settings = BrowserSettings { background_color: PAPER, ..Default::default() };
     let mut client = CLIENT.with(Clone::clone);
     let mut delegate = PageView::new(tab);
@@ -523,6 +888,7 @@ wrap_browser_process_handler! {
     struct Process {}
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
+            bridge::serve();
             post(Event::Ready);
         }
         /// Lys was started again with this profile.
@@ -540,6 +906,14 @@ wrap_browser_process_handler! {
 wrap_app! {
     struct Engine {}
     impl App {
+        fn on_register_custom_schemes(&self, registrar: Option<&mut SchemeRegistrar>) {
+            if let Some(r) = registrar {
+                bridge::declare(r);
+            }
+        }
+        fn render_process_handler(&self) -> Option<RenderProcessHandler> {
+            Some(bridge::Renderer::new())
+        }
         fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
             Some(Process::new())
         }
@@ -609,12 +983,22 @@ pub fn run() -> i32 {
     let folder = store::profile_dir();
     let absolute = std::path::absolute(folder).unwrap_or(folder.clone());
     let path = |p: &std::path::Path| CefString::from(p.to_string_lossy().as_ref());
+    let engine_folder = absolute.join("engine");
+    // Another copy can be using these files, and only gets the addresses of this one.
+    if !is_running(&engine_folder) {
+        store::erase_if_requested();
+        // After a crash.
+        clear_history(&engine_folder.join("Default"), false);
+        crate::backup::restore_if_requested();
+    }
     app::load();
     let settings = Settings {
-        root_cache_path: path(&absolute.join("engine")),
-        cache_path: path(&absolute.join("engine/Default")),
+        root_cache_path: path(&engine_folder),
+        cache_path: path(&engine_folder.join("Default")),
         persist_session_cookies: 1,
         accept_language_list: accepted_languages().as_str().into(),
+        // Of what the engine says by itself, such as the menu of a text field.
+        locale: crate::i18n::engine_tag(&app::language()).as_str().into(),
         log_severity: LogSeverity::ERROR,
         ..Default::default()
     };
@@ -624,9 +1008,74 @@ pub fn run() -> i32 {
         return if is_told { 0 } else { get_exit_code().max(1) };
     }
     run_message_loop();
-    app::forget();
+    let end = app::forget();
     shutdown();
+    if end.is_owner {
+        clear_files(&engine_folder.join("Default"), &end.clear);
+        clear_history(&engine_folder.join("Default"), end.clear.iter().any(|k| k == "history"));
+    }
+    if end.restart {
+        crate::desktop::start_again();
+    }
     0
+}
+/// The engine leaves a link to its process there while it runs.
+fn is_running(folder: &std::path::Path) -> bool {
+    let Ok(lock) = std::fs::read_link(folder.join("SingletonLock")) else { return false };
+    let process = lock.to_string_lossy().rsplit('-').next().unwrap_or_default().to_string();
+    !process.is_empty() && std::path::Path::new("/proc").join(process).exists()
+}
+/// Left when the user takes something out of the history, as the engine has one of its own, which it does not let go of
+/// before it stops.
+const MARK: &str = "clear";
+pub fn forget_history() {
+    store::write(MARK, b"history");
+}
+/// Deletes the history of the engine when it was asked for, or `always`.
+fn clear_history(folder: &std::path::Path, always: bool) {
+    let mark = store::profile_dir().join(MARK);
+    if !always && !mark.exists() {
+        return;
+    }
+    for name in ["History", "Favicons", "Top Sites", "Network Action Predictor", "DIPS"] {
+        for end in ["", "-journal", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.join(format!("{name}{end}")));
+        }
+    }
+    let _ = std::fs::remove_dir_all(folder.join("Sessions"));
+    // How much each site was used.
+    let file = folder.join("Preferences");
+    let read = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    if let Some(mut p) = read
+        && let Some(all) = p.pointer_mut("/profile/content_settings/exceptions").and_then(|e| e.as_object_mut())
+    {
+        all.remove("site_engagement");
+        all.remove("media_engagement");
+        store::write_file(&file, p.to_string().as_bytes());
+    }
+    let _ = std::fs::remove_file(mark);
+}
+/// Deletes what the user does not want to keep once Lys is closed.
+fn clear_files(folder: &std::path::Path, kinds: &[String]) {
+    const SITES: [&str; 10] = [
+        "Cookies",
+        "Cookies-journal",
+        "Network",
+        "Local Storage",
+        "Session Storage",
+        "IndexedDB",
+        "Service Worker",
+        "WebStorage",
+        "File System",
+        "Shared Dictionary",
+    ];
+    let cache = ["Cache", "Code Cache", "GPUCache"];
+    let on = |k: &str| kinds.iter().any(|x| x == k);
+    let sites = SITES.iter().filter(|_| on("cookies"));
+    for name in sites.chain(cache.iter().filter(|_| on("cache"))) {
+        let path = folder.join(name);
+        let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    }
 }
 /// `fr-FR` also accepts any French, then English.
 fn accepted_languages() -> String {

@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title></title>
+<style>/*CSS*/
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;padding:32px 24px 12vh}
+.lily{width:84px;height:84px}
+.lily path{fill:var(--ink)}
+.search{flex:none;width:min(620px,100%);height:54px;border-radius:16px;font-size:16px}
+#sites{display:grid;grid-template-columns:repeat(auto-fit,112px);gap:10px;justify-content:center;width:min(820px,100%);padding:0;margin:0;list-style:none}
+#sites li{position:relative}
+#sites .go{display:flex;flex-direction:column;align-items:center;gap:10px;width:112px;height:100px;padding:14px 8px 10px;border:0;border-radius:16px;background:none;transition:background .15s}
+#sites .go:hover{background:var(--card)}
+#sites .site,#sites .go>i{width:44px;height:44px;border-radius:14px;background:var(--card);display:grid;place-items:center;font-size:17px;line-height:44px;text-align:center;box-shadow:var(--edge)}
+#sites img.site{padding:12px}
+#sites .go span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.search input{background:none!important;border:0;outline:0!important}
+.field{display:block;margin-top:12px}
+</style>
+<body>
+<script>
+const D=/*DATA*/null;
+/*SHARED*/
+document.title=T.new_tab;
+const words=el('input',{type:'text',placeholder:T.search_placeholder,'aria-label':T.search_placeholder,spellcheck:'false',autocomplete:'off'});
+words.onkeydown=e=>{if(e.key==='Enter'&&words.value.trim())send('go',words.value)};
+const list=el('ul',{id:'sites'});
+document.body.append(lily(),el('label',{class:'search'},icon('\uE721'),words),list);
+let H=D.homeSites;
+const save=v=>{H={...H,own:true,list:v};send('home_sites',v);draw()};
+const name=x=>x.title||host(x.url);
+function change(i){
+  const x=H.list[i]||{url:'',title:''};
+  const url=el('input',{type:'text',value:x.url,placeholder:'https://',spellcheck:'false'}),label=el('input',{type:'text',value:x.title||'',maxlength:'80'}),error=el('span',{class:'error',role:'alert'});
+  dialog(i<0?T.add_site:T.edit_site,el('div',null,el('label',{class:'field'},T.address,url,error),el('label',{class:'field'},T.title,label)),T.save,()=>{
+    let u=url.value.trim();if(!/^https?:\/\//i.test(u))u='https://'+u;
+    try{const h=new URL(u);if(!/^https?:$/.test(h.protocol)||!h.hostname.includes('.')&&h.hostname!=='localhost')throw 0;u=h.href}catch{error.textContent=T.site_invalid;url.focus();return false}
+    const v=[...H.list],y={...x,url:u,title:label.value.trim()};delete y.icon;
+    if(i<0)v.push(y);else v[i]=y;
+    save(v);
+  });
+}
+function draw(){
+  list.replaceChildren(...H.list.map((x,i)=>el('li',null,el('button',{type:'button',class:'go',title:x.url,onclick:e=>send(e.ctrlKey?'open_background':'go',x.url),onauxclick:e=>e.button===1&&send('open_background',x.url),
+    oncontextmenu:e=>{e.preventDefault();menu(e,[['\uE8A7',T.open_in_new_tab,()=>send('open_background',x.url)],['\uE70F',T.edit_site,()=>change(i)],null,['\uE74D',T.remove_tile,()=>save(H.list.filter(y=>y!==x)),'danger']])}},
+    siteIcon({...x,title:name(x)}),el('span',null,name(x))))),
+    H.list.length<H.max?el('li',null,el('button',{type:'button',class:'go',title:T.add_site,onclick:()=>change(-1)},icon('\uE710'),el('span',null,T.add))):'');
+}
+receivers.homeSites=v=>{H=v;draw()};
+draw();
+</script>
