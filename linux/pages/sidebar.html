@@ -52,6 +52,7 @@ const D=/*DATA*/null;
 /*SHARED*/
 const G={fav:'\uE734',reading:'\uE736',history:'\uE81C',downloads:'\uE896',settings:'\uE713',home:'\uE80F',news:'\uE946',legal:'\uE8A5'};
 const ownGlyph={favorites:G.fav,reading:G.reading,history:G.history,downloads:G.downloads,settings:G.settings,news:G.news,legal:G.legal};
+if(D.phone)document.head.append(el('style',null,`body{padding:8px 10px;gap:8px;font-size:15px}.line{height:46px;border-radius:12px}.line .x{display:grid;width:40px;height:40px;margin-inline-end:-10px}.line i,.line .site{width:20px;height:20px;font-size:19px;line-height:20px}.line .x i{font-size:13px}#best button{height:50px}h2{height:40px;font-size:15px}.small{width:40px;height:40px}.small i{font-size:17px}#spaces button,#tools button{width:42px;height:42px;font-size:20px}#spaces button i,#tools button i{font-size:20px}.line input,h2 input{height:34px}.menu button{min-height:46px;font-size:15px}`));
 let A=null,editing=null,dragged=null,late=false;
 const best=el('div',{id:'best'}),title=el('h2'),tabs=el('div',{id:'tabs'}),foot=el('div',{id:'foot'});
 document.body.append(best,title,el('button',{type:'button',class:'line',id:'new',title:T.new_tab+(D.keys.new_tab?' ('+D.keys.new_tab+')':''),onclick:()=>send('new')},icon('\uE710'),el('span',null,T.new_tab)),tabs,foot);
@@ -59,10 +60,15 @@ document.body.append(best,title,el('button',{type:'button',class:'line',id:'new'
 const picture=x=>{
   const own=/^nav:(\w+)$/.exec(x.url);
   if(own&&ownGlyph[own[1]])return icon(ownGlyph[own[1]]);
+  if(x.private)return icon('\uED1A');
   if(!x.url)return icon('\uE774');
   return siteIcon({title:x.label,url:x.url,icon:x.icon});
 };
 /* Right click, or the key of the menus. */
+const moves=x=>{
+  const all=A.tabs.filter(y=>y.pinned===x.pinned&&y.kept===x.kept&&y.folder===x.folder),i=all.indexOf(x),place={id:x.id,part:x.pinned?'pinned':x.kept?'kept':'free',folder:x.folder};
+  return [i>0&&['\uE70E',T.move_up,()=>send('drop',{...place,before:all[i-1].id})],i<all.length-1&&['\uE70D',T.move_down,()=>send('drop',{...place,before:all[i+2]?.id||0})]];
+};
 const context=(e,entries)=>{e.preventDefault();e.stopPropagation();menu(e.clientX||e.clientY?{clientX:e.clientX,clientY:e.clientY}:{clientX:20,clientY:e.target.getBoundingClientRect().bottom},entries.filter((x,i,v)=>x!==false&&(x!==null||i&&v[i-1])))};
 /* A field in the place of a name. */
 const field=(value,done)=>{
@@ -83,6 +89,7 @@ const tabMenu=x=>[
   x.web&&['\uE71B',T.copy_link,()=>copy(x.full)],
   x.web&&['\uE736',T.read_later,()=>{send('later',x.id);toast(T.read_later)}],
   null,
+  ...D.phone?moves(x):[],
   !x.pinned&&['\uE8F4',T.new_folder,()=>send('folder_with',x.id)],
   ...x.pinned?[]:A.folders.filter(f=>f.id!==x.folder).map(f=>['\uE8B7',T.move_to+' '+(f.name||T.folder),()=>send('into',{id:x.id,folder:f.id})]),
   x.folder>0&&['\uE74D',T.leave_folder,()=>send('into',{id:x.id,folder:0})],
@@ -115,6 +122,8 @@ const lands=(e,place,cls)=>{
   return e;
 };
 const carries=(e,id)=>{
+  /* A finger that stays opens the menu. */
+  if(D.phone)return e;
   e.draggable=true;
   e.ondragstart=v=>{dragged=id;v.dataTransfer.effectAllowed='move';v.dataTransfer.setData('text/plain','')};
   e.ondragend=()=>{dragged=null;if(late)draw()};

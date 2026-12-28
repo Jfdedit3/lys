@@ -21,6 +21,8 @@ const D=/*DATA*/null;
 document.title=T.new_tab;
 const words=el('input',{type:'text',placeholder:T.search_placeholder,'aria-label':T.search_placeholder,spellcheck:'false',autocomplete:'off'});
 words.onkeydown=e=>{if(e.key==='Enter'&&words.value.trim())send('go',words.value)};
+/* A phone has a field of its own, with suggestions. */
+if(D.phone)words.onpointerup=e=>{e.preventDefault();words.blur();send('address')},words.readOnly=true;
 const list=el('ul',{id:'sites'});
 document.body.append(lily(),el('label',{class:'search'},icon('\uE721'),words),list);
 let H=D.homeSites;

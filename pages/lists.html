@@ -256,7 +256,7 @@ const pages={
       show(x);this.rows.set(x.id,show);
       const retry=x.url&&!active&&!ready,tools=[
         x.held&&button(T.download_keep,()=>send('keep',x.id)),
-        x.state==='running'&&!x.held&&round('\uE769',T.pause,()=>send('pause',x.id)),x.state==='paused'&&round('\uE768',T.resume,()=>send('resume',x.id)),
+        x.state==='running'&&!x.held&&!D.absent?.includes('pause')&&round('\uE769',T.pause,()=>send('pause',x.id)),x.state==='paused'&&round('\uE768',T.resume,()=>send('resume',x.id)),
         active&&!x.always&&!x.held&&el('button',{type:'button',class:'r',title:T.open_when_done,'aria-label':T.open_when_done,'aria-pressed':String(x.open),onclick:()=>send('open_done',x.id)},icon('\uE8E5')),
         active&&round('\uE711',T.cancel,()=>send('cancel',x.id)),retry&&round('\uE72C',T.retry,()=>send('retry',x.id)),
         ready&&round('\uE838',T.show_in_folder,()=>send('show',x.id)),!active&&round('\uE711',T.remove_from_list,()=>send('remove',x.id))];

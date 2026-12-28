@@ -575,6 +575,7 @@ function report(){
 const sections={
   general:['\uE713',T.general,()=>[
     group(null,has('import')&&importRow()),
+    group(null,D.phone&&row(T.default_ask,T.welcome_default,button(T.default_choose,()=>send('make_default')))),
     group(null,
       setting('startup',row(T.startup,T.startup_hint,choice('startup',[['restore',T.startup_restore],['new',T.startup_new]]))),
       setting('home_page',row(T.home_page,T.home_page_hint,el('input',{type:'text',value:S.home_page,placeholder:'https://',spellcheck:'false',onchange:e=>send('home_page',S.home_page=e.target.value.trim())}))),
@@ -588,7 +589,7 @@ const sections={
     group(null,
       setting('theme',themeRow()),
       setting('force_dark',row(T.force_dark,T.force_dark_hint,toggle('force_dark'))),
-      has('force_dark')&&lightSites(),
+      has('force_dark')&&has('light_sites')&&lightSites(),
       setting('tabs_top',tabsRow(),String),
       setting('sidebar_right',row(T.sidebar_side,T.sidebar_side_hint,choice('sidebar_right',[[false,T.side_left],[true,T.side_right]],v=>v==='true'))),
       setting('compact',row(T.compact,T.compact_hint,choice('compact',[['',T.compact_none],['sidebar',T.compact_sidebar],['toolbar',T.toolbar],['both',T.compact_both]]))),
@@ -693,12 +694,12 @@ const sections={
     group(T.general,...[[T.tab_by_number,'Ctrl','1\u20139'],...has('glance')?[[T.open_glance,'Alt',T.key_click],[T.open_beside,'Alt','Shift',T.key_click]]:[],[T.zoom_in,'Ctrl','+'],[T.zoom_out,'Ctrl','\u2212'],[T.zoom_reset,'Ctrl','0']].map(shortcut))]],
   about:['\uE946',T.about,()=>[
     group(null,el('div',{class:'brand'},lily(),el('div',null,el('b',null,'Lys'),el('p',null,T.about_text))),
-      row(T.version,D.version,textLink(T.news_start,()=>send('open_page','news'))),row(T.engine,null,el('span',null,(D.engineName||'WebView2')+' '+D.engine))),
+      row(T.version,D.version,has('news')&&textLink(T.news_start,()=>send('open_page','news'))),row(T.engine,null,el('span',null,(D.engineName||'WebView2')+' '+D.engine))),
     group(null,...has('updates')?updateRows():[]),
     group(null,has('welcome')&&row(T.welcome_again,T.welcome_again_hint,textLink(T.open,()=>send('open_page','welcome'))),
       row(T.report,T.report_hint,button(T.report_action,report)),
       row(T.legal,T.legal_hint,textLink(T.open,()=>send('open_page','legal'))),
-      row(T.data_folder,T.data_folder_hint,textLink(T.open_folder,()=>send('open_data'))),
+      has('data_folder')&&row(T.data_folder,T.data_folder_hint,textLink(T.open_folder,()=>send('open_data'))),
       row(T.reset,T.reset_hint,button(T.reset_action,()=>dialog(T.reset,el('p',null,T.reset_hint),T.reset_action,()=>send('reset')),{class:'danger'})))]],
 };
 

@@ -16,6 +16,10 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
+[lints.rust]
+# The version for Android compiles `src/app.rs` with it.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(phone)'] }
+
 [profile.release]
 opt-level = 3
 lto = "fat"

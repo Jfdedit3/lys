@@ -1,0 +1,145 @@
+{
+  "fr": {
+    "private_tab": "Nouvel onglet privé",
+    "desktop_site": "Version ordinateur",
+    "reading_empty_hint": "Ouvre le menu d'une page, puis choisis « Lire plus tard ».",
+    "open_failed": "Aucune application ne peut ouvrir ce fichier",
+    "engine_old": "Lys a besoin d'une version plus récente d'« Android System WebView ». Mets-la à jour dans le Play Store.",
+    "other_app": "Ouvrir ce lien dans une autre application ?",
+    "site_sign_in": "{0} demande un nom et un mot de passe",
+    "user_name": "Nom d'utilisateur",
+    "password": "Mot de passe"
+  },
+  "en": {
+    "private_tab": "New private tab",
+    "desktop_site": "Desktop site",
+    "reading_empty_hint": "Open the menu of a page, then choose \"Read later\".",
+    "open_failed": "No app can open this file",
+    "engine_old": "Lys needs a newer version of \"Android System WebView\". Update it in the Play Store.",
+    "other_app": "Open this link in another app?",
+    "site_sign_in": "{0} asks for a name and a password",
+    "user_name": "User name",
+    "password": "Password"
+  },
+  "es": {
+    "private_tab": "Nueva pestaña privada",
+    "desktop_site": "Versión de ordenador",
+    "reading_empty_hint": "Abre el menú de una página y elige «Leer más tarde».",
+    "open_failed": "Ninguna aplicación puede abrir este archivo",
+    "engine_old": "Lys necesita una versión más reciente de «Android System WebView». Actualízala en Play Store.",
+    "other_app": "¿Abrir este enlace en otra aplicación?",
+    "site_sign_in": "{0} pide un nombre y una contraseña",
+    "user_name": "Nombre de usuario",
+    "password": "Contraseña"
+  },
+  "de": {
+    "private_tab": "Neuer privater Tab",
+    "desktop_site": "Desktop-Version",
+    "reading_empty_hint": "Öffne das Menü einer Seite und wähle „Später lesen“.",
+    "open_failed": "Keine App kann diese Datei öffnen",
+    "engine_old": "Lys braucht eine neuere Version von „Android System WebView“. Aktualisiere sie im Play Store.",
+    "other_app": "Diesen Link in einer anderen App öffnen?",
+    "site_sign_in": "{0} verlangt einen Namen und ein Passwort",
+    "user_name": "Benutzername",
+    "password": "Passwort"
+  },
+  "it": {
+    "private_tab": "Nuova scheda privata",
+    "desktop_site": "Versione desktop",
+    "reading_empty_hint": "Apri il menu di una pagina, poi scegli \"Leggi più tardi\".",
+    "open_failed": "Nessuna app può aprire questo file",
+    "engine_old": "Lys ha bisogno di una versione più recente di \"Android System WebView\". Aggiornala nel Play Store.",
+    "other_app": "Aprire questo link in un'altra app?",
+    "site_sign_in": "{0} chiede un nome e una password",
+    "user_name": "Nome utente",
+    "password": "Password"
+  },
+  "pt": {
+    "private_tab": "Nova aba privada",
+    "desktop_site": "Versão para computador",
+    "reading_empty_hint": "Abra o menu de uma página e escolha \"Ler mais tarde\".",
+    "open_failed": "Nenhum aplicativo consegue abrir este arquivo",
+    "engine_old": "O Lys precisa de uma versão mais recente do \"Android System WebView\". Atualize-o na Play Store.",
+    "other_app": "Abrir este link em outro aplicativo?",
+    "site_sign_in": "{0} pede um nome e uma senha",
+    "user_name": "Nome de usuário",
+    "password": "Senha"
+  },
+  "pl": {
+    "private_tab": "Nowa karta prywatna",
+    "desktop_site": "Wersja na komputer",
+    "reading_empty_hint": "Otwórz menu strony i wybierz „Przeczytaj później”.",
+    "open_failed": "Żadna aplikacja nie może otworzyć tego pliku",
+    "engine_old": "Lys potrzebuje nowszej wersji „Android System WebView”. Zaktualizuj ją w Sklepie Play.",
+    "other_app": "Otworzyć ten link w innej aplikacji?",
+    "site_sign_in": "{0} prosi o nazwę i hasło",
+    "user_name": "Nazwa użytkownika",
+    "password": "Hasło"
+  },
+  "ru": {
+    "private_tab": "Новая приватная вкладка",
+    "desktop_site": "Версия для компьютера",
+    "reading_empty_hint": "Откройте меню страницы и выберите «Прочитать позже».",
+    "open_failed": "Нет приложения, которое может открыть этот файл",
+    "engine_old": "Lys нужна более новая версия «Android System WebView». Обновите её в Play Маркете.",
+    "other_app": "Открыть эту ссылку в другом приложении?",
+    "site_sign_in": "{0} запрашивает имя и пароль",
+    "user_name": "Имя пользователя",
+    "password": "Пароль"
+  },
+  "tr": {
+    "private_tab": "Yeni gizli sekme",
+    "desktop_site": "Masaüstü sürümü",
+    "reading_empty_hint": "Bir sayfanın menüsünü açın, sonra “Sonra oku” seçeneğini seçin.",
+    "open_failed": "Bu dosyayı açabilecek bir uygulama yok",
+    "engine_old": "Lys, “Android System WebView” uygulamasının daha yeni bir sürümüne ihtiyaç duyuyor. Play Store'dan güncelleyin.",
+    "other_app": "Bu bağlantı başka bir uygulamada açılsın mı?",
+    "site_sign_in": "{0} bir ad ve parola istiyor",
+    "user_name": "Kullanıcı adı",
+    "password": "Parola"
+  },
+  "ja": {
+    "private_tab": "新しいプライベートタブ",
+    "desktop_site": "PC 版サイト",
+    "reading_empty_hint": "ページのメニューを開いて「あとで読む」を選びます。",
+    "open_failed": "このファイルを開けるアプリがありません",
+    "engine_old": "Lys には新しいバージョンの「Android System WebView」が必要です。Play ストアで更新してください。",
+    "other_app": "このリンクを別のアプリで開きますか？",
+    "site_sign_in": "{0} が名前とパスワードを求めています",
+    "user_name": "ユーザー名",
+    "password": "パスワード"
+  },
+  "ko": {
+    "private_tab": "새 비공개 탭",
+    "desktop_site": "데스크톱 사이트",
+    "reading_empty_hint": "페이지 메뉴를 열고 '나중에 읽기'를 선택하세요.",
+    "open_failed": "이 파일을 열 수 있는 앱이 없습니다",
+    "engine_old": "Lys에는 최신 버전의 'Android System WebView'가 필요합니다. Play 스토어에서 업데이트하세요.",
+    "other_app": "이 링크를 다른 앱에서 열까요?",
+    "site_sign_in": "{0}에서 이름과 비밀번호를 요청합니다",
+    "user_name": "사용자 이름",
+    "password": "비밀번호"
+  },
+  "zh": {
+    "private_tab": "新建隐私标签页",
+    "desktop_site": "桌面版网站",
+    "reading_empty_hint": "打开网页的菜单，然后选择“稍后阅读”。",
+    "open_failed": "没有应用可以打开此文件",
+    "engine_old": "Lys 需要更新版本的“Android System WebView”。请在 Play 商店中更新。",
+    "other_app": "要在其他应用中打开此链接吗？",
+    "site_sign_in": "{0} 要求输入用户名和密码",
+    "user_name": "用户名",
+    "password": "密码"
+  },
+  "ar": {
+    "private_tab": "علامة تبويب خاصة جديدة",
+    "desktop_site": "إصدار الكمبيوتر",
+    "reading_empty_hint": "افتح قائمة الصفحة، ثم اختر «القراءة لاحقًا».",
+    "open_failed": "لا يوجد تطبيق يمكنه فتح هذا الملف",
+    "engine_old": "يحتاج Lys إلى إصدار أحدث من «Android System WebView». حدّثه من متجر Play.",
+    "other_app": "هل تريد فتح هذا الرابط في تطبيق آخر؟",
+    "site_sign_in": "يطلب {0} اسمًا وكلمة مرور",
+    "user_name": "اسم المستخدم",
+    "password": "كلمة المرور"
+  }
+}

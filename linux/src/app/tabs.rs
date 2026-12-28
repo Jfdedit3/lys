@@ -108,7 +108,7 @@ impl App {
         self.drop_view(id);
         let Some(i) = self.tabs.iter().position(|x| x.saved.id == id) else { return };
         let gone = self.tabs.remove(i);
-        if store::is_web(&gone.saved.url) {
+        if store::is_web(&gone.saved.url) && !gone.private {
             self.closed.push(gone.saved);
             let extra = self.closed.len().saturating_sub(MAX_CLOSED);
             self.closed.drain(..extra);
@@ -351,10 +351,11 @@ impl App {
             }
             "duplicate" => {
                 let Some(i) = self.tabs.iter().position(|x| x.saved.id == number) else { return };
+                let private = self.tabs[i].private;
                 let mut s = SavedTab { pinned: false, ..self.tabs[i].saved.clone() };
                 (s.id, s.uid, s.space) = (self.new_id(), store::new_uid(), self.session.main.space);
                 let id = s.id;
-                self.tabs.insert(i + 1, Tab::new(s));
+                self.tabs.insert(i + 1, Tab { private, ..Tab::new(s) });
                 self.show(id);
             }
             "later" => {
@@ -478,9 +479,7 @@ impl App {
         self.show_side();
         self.send_side("edit", what.into());
         self.naming = true;
-        if let Some(v) = &self.side.view {
-            v.request_focus();
-        }
+        self.focus_side();
     }
     pub(super) fn show_side(&mut self) {
         self.side_due = false;
@@ -491,7 +490,7 @@ impl App {
             json!({
                 "id": s.id, "url": s.url.chars().take(300).collect::<String>(), "label": x.label(), "icon": x.icon,
                 "web": store::is_web(&s.url), "full": s.url, "pinned": s.pinned, "kept": s.kept,
-                "folder": if known(s.folder) { s.folder } else { 0 }, "loading": x.loading, "awake": x.view.is_some(),
+                "folder": if known(s.folder) { s.folder } else { 0 }, "loading": x.loading, "awake": x.view.is_some(), "private": x.private,
             })
         };
         let folder = |f: &Folder| json!({ "id": f.id, "name": f.name, "parent": f.parent, "closed": f.closed });

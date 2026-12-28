@@ -1,7 +1,7 @@
 [workspace]
 members = ["setup"]
 default-members = ["."]
-exclude = ["linux", "server"]
+exclude = ["linux", "server", "android"]
 
 [workspace.package]
 version = "0.7.7"

@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+pub const SYSTEM: &str = "Linux";
 /// More than any list of rules or answer of a search engine.
 const LARGEST: u64 = 64 << 20;
 
@@ -150,11 +151,29 @@ pub fn prefers_dark() -> bool {
     // Lys is dark where the desktop does not say.
     asked.map_or(true, |o| !o.status.success() || String::from_utf8_lossy(&o.stdout).contains("dark"))
 }
+/// Makes the texts written for Windows right here.
+pub fn adapt(strings: &mut std::collections::HashMap<String, String>) {
+    for name in ["about_text", "language_auto"] {
+        if let Some(s) = strings.get_mut(name) {
+            *s = s.replace("Windows", SYSTEM);
+        }
+    }
+}
+/// Whether a downloaded file is still where it was put.
+pub fn is_there(path: &str) -> bool {
+    Path::new(path).is_file()
+}
+/// Downloads end with Lys here.
+pub fn download_number(_path: &str) -> u32 {
+    0
+}
 /// Name of the system, for the reports.
 pub fn system_name() -> String {
     let text = fs::read_to_string("/etc/os-release").unwrap_or_default();
     let name = text.lines().find_map(|l| l.strip_prefix("PRETTY_NAME="));
-    name.map_or("Linux".into(), |n| n.trim_matches('"').to_string())
+    let name = name.map_or(SYSTEM, |n| n.trim_matches('"'));
+    let set = |v: &str| std::env::var(v).unwrap_or_default();
+    format!("{name}\nDesktop {}\nSession {}", set("XDG_CURRENT_DESKTOP"), set("XDG_SESSION_TYPE"))
 }
 /// Starts Lys with the same profile, once this copy is closed.
 pub fn start_again() {

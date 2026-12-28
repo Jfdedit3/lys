@@ -1,9 +1,18 @@
 //! The window: tabs on the left, the address on top, and the page. Everything here runs on one thread, and only after
 //! an `Event`, so nothing is ever called in the middle of something else.
+// With their paths, as the version for Android takes this file from its own folder.
+#[path = "app/pages.rs"]
 mod pages;
+#[path = "app/tabs.rs"]
 mod tabs;
+#[cfg(not(phone))]
 mod window;
+// The same parts, for Android.
+#[cfg(phone)]
+#[path = "../../android/src/window.rs"]
+pub mod window;
 
+use crate::engine::kit::*;
 use crate::{
     backup, bridge, colors,
     colors::{Color, Theme},
@@ -16,7 +25,6 @@ use crate::{
         Space, Visit,
     },
 };
-use cef::{rc::*, *};
 use pages::{Download, own_page, public_url, real_url};
 use std::{
     cell::{Cell, RefCell},
@@ -105,6 +113,8 @@ struct Tab {
     forward: bool,
     crashed: bool,
     blocked: u32,
+    /// Leaves nothing behind. Only Android has them.
+    private: bool,
 }
 impl Tab {
     fn new(mut saved: SavedTab) -> Self {
@@ -124,6 +134,7 @@ impl Tab {
             forward: false,
             crashed: false,
             blocked: 0,
+            private: false,
         }
     }
     fn label(&self) -> String {
@@ -364,8 +375,10 @@ impl App {
                 }
             }
             Event::Popup(view, b, behind) => {
+                let private = self.active_tab().is_some_and(|x| x.private);
                 let id = self.add_tab("", true);
                 if let Some(x) = self.tab(id) {
+                    x.private = private;
                     x.page = b.identifier();
                     x.browser = Some(b);
                     x.view = Some(view);
@@ -386,8 +399,8 @@ impl App {
                 // The engine first gives the address as the title.
                 x.saved.title =
                     if title.starts_with(bridge::ORIGIN) || title == "about:blank" { String::new() } else { title };
-                let (url, title) = (x.saved.url.clone(), x.saved.title.clone());
-                if let Some(v) = self.history.iter_mut().find(|v| v.url == url) {
+                let (url, title, private) = (x.saved.url.clone(), x.saved.title.clone(), x.private);
+                if let Some(v) = self.history.iter_mut().find(|v| v.url == url && !private) {
                     v.title = title;
                 }
                 self.side_changed();
@@ -401,13 +414,9 @@ impl App {
                 }
             }
             Event::IconReceived(page, image) => {
-                let Some(x) = self.page(page).filter(|x| store::is_web(&x.saved.url)) else { return };
-                let mut size = (0, 0);
-                let png = image.as_png(1.0, 1, Some(&mut size.0), Some(&mut size.1));
-                let mut bytes = vec![0; png.as_ref().map_or(0, |p| p.size())];
-                if png.is_none_or(|p| p.data(Some(&mut bytes), 0) == 0) {
-                    return;
-                }
+                let site = self.page(page).filter(|x| store::is_web(&x.saved.url) && !x.private);
+                let Some(x) = site else { return };
+                let Some(bytes) = engine::png(&image) else { return };
                 store::write_file(&store::icon_path(&x.saved.url), &bytes);
                 x.icon = icon_name(&x.saved.url);
                 self.side_changed();
@@ -424,9 +433,7 @@ impl App {
                 if mine {
                     self.page_full = on;
                     self.show_parts();
-                    if let Some(p) = &self.parts {
-                        p.window.set_fullscreen(on as i32);
-                    }
+                    self.fill_screen(Some(on));
                 }
             }
             Event::Blocked(page) => {
@@ -439,8 +446,8 @@ impl App {
             }
             Event::Open(url, behind) => {
                 self.open(&url, behind);
-                if let Some(p) = self.parts.as_ref().filter(|_| !behind) {
-                    p.window.activate();
+                if !behind {
+                    self.come_forward();
                 }
             }
             Event::Download(progress, control) => self.downloaded(progress, control),
@@ -450,9 +457,7 @@ impl App {
             Event::Side => self.show_side(),
             Event::Lists => self.show_downloads(),
             Event::AddressTyped => {
-                let Some(p) = &self.parts else { return };
-                let typed = CefString::from(&p.address.text()).to_string();
-                if let Some(url) = self.destination(&typed) {
+                if let Some(url) = self.destination(&self.typed()) {
                     self.go(&url);
                 }
             }
@@ -502,11 +507,7 @@ impl App {
                 self.close_window();
             }
             Event::WindowGone => {
-                engine::put_pages_in(None);
-                self.parts = None;
-                self.side = Side::default();
-                self.tabs.clear();
-                self.leave_when_idle();
+                self.window_gone();
             }
             Event::Save => self.save(),
         }
@@ -541,9 +542,7 @@ impl App {
                 self.go(&url);
             }
             Command::FullScreen => {
-                if let Some(p) = &self.parts {
-                    p.window.set_fullscreen((p.window.is_fullscreen() == 0) as i32);
-                }
+                self.fill_screen(None);
             }
             Command::Sidebar => {
                 self.session.settings.collapsed ^= true;
@@ -618,18 +617,13 @@ impl App {
             | Command::Nothing => {}
         }
     }
-    /// The clipboard belongs to the engine, which only gives it to its own fields.
-    fn copy(&self, text: &str) {
-        let Some(p) = &self.parts else { return };
-        p.address.set_text(Some(&text.into()));
-        p.address.select_all(0);
-        p.address.execute_command(TextFieldCommands::COPY);
-        self.refresh_address();
-    }
-
     /// Opens an address in a tab of its own.
     fn open(&mut self, url: &str, behind: bool) {
+        let private = self.active_tab().is_some_and(|x| x.private);
         let id = self.add_tab(url, true);
+        if let Some(x) = self.tab(id) {
+            x.private = private;
+        }
         if behind {
             self.wake(id);
             self.side_changed();
@@ -641,11 +635,9 @@ impl App {
     fn wake(&mut self, id: u64) {
         let Some(x) = self.tabs.iter_mut().find(|x| x.saved.id == id && x.view.is_none()) else { return };
         let Some(p) = &self.parts else { return };
-        let url = real_url(&x.saved.url);
-        let Some(v) = engine::create_page(id, &url) else { return };
+        let Some(v) = engine::create_page(id, &real_url(&x.saved.url), x.private) else { return };
         v.set_visible(0);
-        v.set_prefer_accelerators(1);
-        p.pages.add_child_view(Some(&mut View::from(&v)));
+        p.hold(&v);
         x.view = Some(v);
     }
     fn show(&mut self, id: u64) {
@@ -668,9 +660,7 @@ impl App {
             }
         }
         self.paint_pages();
-        if let Some(p) = &self.parts {
-            p.pages.layout();
-        }
+        self.lay_out_pages();
         self.refresh_address();
         self.refresh_bar();
         self.refresh_strip();
@@ -689,11 +679,7 @@ impl App {
     }
     fn page_closed(&mut self, page: Page) {
         if page != 0 && page == self.side.page {
-            (self.side.browser, self.side.page) = (None, 0);
-            if let (Some(v), Some(p)) = (self.side.view.take(), &self.parts) {
-                p.side.remove_child_view(Some(&mut View::from(&v)));
-            }
-            return self.close_when_ready();
+            return self.side_gone();
         }
         self.refuse_asks(page);
         let closing = self.closing;
@@ -710,7 +696,7 @@ impl App {
     fn drop_view(&mut self, id: u64) {
         let view = self.tab(id).and_then(|x| x.view.take());
         if let (Some(v), Some(p)) = (view, &self.parts) {
-            p.pages.remove_child_view(Some(&mut View::from(&v)));
+            p.let_go(&v);
         }
     }
 
@@ -727,11 +713,11 @@ impl App {
             x.saved.title.clear();
         }
         (x.blocked, x.crashed) = (0, false);
-        let id = x.saved.id;
+        let (id, private) = (x.saved.id, x.private);
         if is_other {
             self.refuse_asks(page);
         }
-        if store::is_web(&url) {
+        if store::is_web(&url) && !private {
             self.visit(&url);
         }
         self.side_changed();
@@ -740,8 +726,7 @@ impl App {
             self.refresh_blocked();
             self.refresh_star();
             self.refresh_strip();
-            let typing = self.parts.as_ref().is_some_and(|p| p.address.has_focus() != 0);
-            if !typing {
+            if !self.is_typing() {
                 self.refresh_address();
             }
         }
@@ -787,15 +772,9 @@ impl App {
     /// Puts the tabs and the place of the window in the session.
     fn keep_window(&mut self) {
         let w = &mut self.session.main;
-        w.tabs = self.tabs.iter().map(|x| x.saved.clone()).collect();
+        w.tabs = self.tabs.iter().filter(|x| !x.private).map(|x| x.saved.clone()).collect();
         w.active = self.active;
-        if let Some(p) = self.parts.as_ref().filter(|p| p.window.is_fullscreen() == 0) {
-            w.maximized = p.window.is_maximized() != 0;
-            if !w.maximized {
-                let b = p.window.bounds();
-                w.window = Some([b.x, b.y, b.width, b.height]);
-            }
-        }
+        self.keep_place();
     }
     fn save(&mut self) {
         self.dirty = false;
@@ -815,39 +794,6 @@ impl App {
         }
         if self.session.settings.backups {
             backup::daily();
-        }
-    }
-
-    fn leave_when_idle(&self) {
-        if self.parts.is_none() && engine::is_idle() {
-            quit_message_loop();
-        }
-    }
-    /// Closes the window and opens it again.
-    fn restart(&mut self) {
-        self.restarting = true;
-        self.close_window();
-    }
-    fn close_window(&mut self) {
-        self.save();
-        self.closing = true;
-        for b in self.tabs.iter().filter_map(|x| x.browser.clone()) {
-            if let Some(h) = b.host() {
-                h.close_browser(0);
-            }
-        }
-        self.close_when_ready();
-    }
-    /// The sidebar goes last, as a page can refuse to close.
-    fn close_when_ready(&self) {
-        if !self.closing || self.tabs.iter().any(|x| x.browser.is_some()) {
-            return;
-        }
-        if let Some(h) = self.side.browser.as_ref().and_then(|b| b.host()) {
-            h.close_browser(1);
-        } else if let Some(p) = &self.parts {
-            CAN_CLOSE.set(true);
-            p.window.close();
         }
     }
 }

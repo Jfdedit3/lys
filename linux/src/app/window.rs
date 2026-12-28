@@ -37,6 +37,14 @@ pub(super) struct Parts {
     no: LabelButton,
 }
 impl Parts {
+    /// Puts a page in the window, or takes it out.
+    pub fn hold(&self, v: &BrowserView) {
+        v.set_prefer_accelerators(1);
+        self.pages.add_child_view(Some(&mut View::from(v)));
+    }
+    pub fn let_go(&self, v: &BrowserView) {
+        self.pages.remove_child_view(Some(&mut View::from(v)));
+    }
     fn buttons(&self) -> [&LabelButton; 13] {
         [
             &self.toggle,
@@ -309,7 +317,7 @@ impl App {
     fn open_side(&mut self) {
         let Some(p) = &self.parts else { return };
         let ground = argb(self.theme.base);
-        let Some(v) = engine::create_page(tabs::SIDE, &bridge::address("sidebar")) else { return };
+        let Some(v) = engine::create_page(tabs::SIDE, &bridge::address("sidebar"), false) else { return };
         v.set_background_color(ground);
         v.set_prefer_accelerators(1);
         p.side.add_child_view(Some(&mut View::from(&v)));
@@ -605,8 +613,7 @@ impl App {
             return;
         }
         let is_new = self.active_tab().is_some_and(|x| x.saved.url.is_empty());
-        let typing = self.parts.as_ref().is_some_and(|p| p.address.has_focus() != 0);
-        match (is_new, typing) {
+        match (is_new, self.is_typing()) {
             // What is already typed stays.
             (true, true) => {}
             (true, false) => self.focus_address(),
@@ -616,6 +623,101 @@ impl App {
     pub(super) fn focus_page(&self) {
         if let Some(v) = self.active_tab().and_then(|x| x.view.as_ref()) {
             v.request_focus();
+        }
+    }
+
+    /// The user is writing an address.
+    pub(super) fn is_typing(&self) -> bool {
+        self.parts.as_ref().is_some_and(|p| p.address.has_focus() != 0)
+    }
+    pub(super) fn typed(&self) -> String {
+        self.parts.as_ref().map(|p| CefString::from(&p.address.text()).to_string()).unwrap_or_default()
+    }
+    /// The clipboard belongs to the engine, which only gives it to its own fields.
+    pub(super) fn copy(&self, text: &str) {
+        let Some(p) = &self.parts else { return };
+        p.address.set_text(Some(&text.into()));
+        p.address.select_all(0);
+        p.address.execute_command(TextFieldCommands::COPY);
+        self.refresh_address();
+    }
+    pub(super) fn focus_side(&self) {
+        if let Some(v) = &self.side.view {
+            v.request_focus();
+        }
+    }
+    pub(super) fn lay_out_pages(&mut self) {
+        if let Some(p) = &self.parts {
+            p.pages.layout();
+        }
+    }
+    pub(super) fn come_forward(&self) {
+        if let Some(p) = &self.parts {
+            p.window.activate();
+        }
+    }
+    /// Without a choice, it changes to the other one.
+    pub(super) fn fill_screen(&self, on: Option<bool>) {
+        if let Some(p) = &self.parts {
+            p.window.set_fullscreen(on.unwrap_or(p.window.is_fullscreen() == 0) as i32);
+        }
+    }
+
+    // The end of the window
+    pub(super) fn keep_place(&mut self) {
+        if let Some(p) = self.parts.as_ref().filter(|p| p.window.is_fullscreen() == 0) {
+            let w = &mut self.session.main;
+            w.maximized = p.window.is_maximized() != 0;
+            if !w.maximized {
+                let b = p.window.bounds();
+                w.window = Some([b.x, b.y, b.width, b.height]);
+            }
+        }
+    }
+    pub(super) fn window_gone(&mut self) {
+        engine::put_pages_in(None);
+        self.parts = None;
+        self.side = Side::default();
+        self.tabs.clear();
+        self.leave_when_idle();
+    }
+    pub(super) fn side_gone(&mut self) {
+        (self.side.browser, self.side.page) = (None, 0);
+        if let (Some(v), Some(p)) = (self.side.view.take(), &self.parts) {
+            p.side.remove_child_view(Some(&mut View::from(&v)));
+        }
+        self.close_when_ready();
+    }
+    pub(super) fn leave_when_idle(&self) {
+        if self.parts.is_none() && engine::is_idle() {
+            quit_message_loop();
+        }
+    }
+    /// Closes the window and opens it again.
+    pub(super) fn restart(&mut self) {
+        self.restarting = true;
+        self.close_window();
+    }
+    pub(super) fn close_window(&mut self) {
+        self.save();
+        self.closing = true;
+        for b in self.tabs.iter().filter_map(|x| x.browser.clone()) {
+            if let Some(h) = b.host() {
+                h.close_browser(0);
+            }
+        }
+        self.close_when_ready();
+    }
+    /// The sidebar goes last, as a page can refuse to close.
+    pub(super) fn close_when_ready(&self) {
+        if !self.closing || self.tabs.iter().any(|x| x.browser.is_some()) {
+            return;
+        }
+        if let Some(h) = self.side.browser.as_ref().and_then(|b| b.host()) {
+            h.close_browser(1);
+        } else if let Some(p) = &self.parts {
+            CAN_CLOSE.set(true);
+            p.window.close();
         }
     }
 

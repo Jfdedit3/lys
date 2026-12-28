@@ -52,7 +52,8 @@ cargo run -- --profile C:\path\to\test-profile
 `--quit` closes all windows of the running copy. They open again at the next start. `--new-window` and `--private-window`
 open a window in the running copy.
 
-An early version for Debian and Ubuntu is in [`linux/`](linux/README.md), with its own instructions.
+Early versions for Debian and Ubuntu and for Android are in [`linux/`](linux/README.md) and
+[`android/`](android/README.md), with their own instructions.
 
 ## Project layout
 
@@ -78,6 +79,7 @@ An early version for Debian and Ubuntu is in [`linux/`](linux/README.md), with i
 | `setup/` | Installer and uninstaller, with their own translations |
 | `pages/` | HTML, CSS and JavaScript of the app pages, and the scripts added to websites |
 | `linux/` | Version for Linux, with its own README. It also compiles some files of `src/` |
+| `android/` | Version for Android, with its own README and its own releases. It also compiles some files of `src/` and `linux/src/` |
 | `server/` | Server of the accounts, with its own README |
 | `locales/` | One file per language |
 | `legal/` | Privacy policy, terms and third-party licenses |

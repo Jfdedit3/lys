@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page de test</title>
+<h1>Bonjour Lys</h1>
+<p><a href="b.html">lien simple</a></p>
+<p><a href="b.html" target="_blank">nouvelle fenêtre</a></p>
+<p><a href="file.zip" download>fichier</a></p>
+<p><button onclick="navigator.geolocation.getCurrentPosition(()=>say('position donnée'),e=>say('position refusée '+e.code))">position</button>
+<button onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['abc'],{type:'text/plain'}));a.download='fait.txt';a.click()">blob</button>
+<button onclick="location='lys://settings/'">piège</button>
+<button onclick="location='https://lys.invalid/'">piège 2</button></p>
+<ul id="o"></ul>
+<script>
+function say(t){const e=document.createElement('li');e.textContent=t;document.getElementById('o').append(e)}
+say('pont '+typeof lysPost+' '+typeof chrome?.webview);
+say('gpc '+navigator.globalPrivacyControl);
+</script>
+<script src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>
+<img src="https://www.google-analytics.com/collect?v=1&t=pageview" alt="">

@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
+    inputs:
+      android:
+        description: Release the version for Android
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -130,6 +135,71 @@ jobs:
           name: lys-linux
           path: linux/target/*.deb
 
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: android
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.14.3
+
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Build
+        run: |
+          ./build.sh release
+          gradle --console=plain lintRelease
+      # A key for this time only. The one of the releases stays out of what the tests can read.
+      - name: Try it on a phone
+        run: |
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -outform der -out "$RUNNER_TEMP/key.der"
+          ./sign.sh "$RUNNER_TEMP/key.der" app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/lys.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          image='system-images;android-36;default;x86_64'
+          (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd PATH=$ANDROID_HOME/platform-tools:$PATH
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n phone -k "$image" -d pixel_5
+          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          sleep 10
+          python3 tests/phone.py "$RUNNER_TEMP/lys.apk" "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-pictures
+          path: ${{ runner.temp }}/pictures/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lys-android-unsigned
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+
   player:
     name: Video player
     runs-on: ubuntu-latest
@@ -166,7 +236,7 @@ jobs:
   # only take it with the signature of `UPDATE_KEY`, the private half of assets/update-key.der.
   release:
     name: Release
-    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule' && !inputs.android
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [browser, linux, server, player]
@@ -246,3 +316,44 @@ jobs:
         env:
           VERSION: ${{ steps.look.outputs.version }}
         run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Lys $VERSION" --generate-notes
+
+  # Never the latest release, which is where the copies on Windows look for a new version.
+  release-android:
+    name: Release for Android
+    if: github.event_name == 'workflow_dispatch' && inputs.android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [android]
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: lys-android-unsigned
+          path: in
+      - name: Sign
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' android/Cargo.toml | head -1)
+          test -n "$version" -a -n "$UPDATE_KEY"
+          echo "version=$version" >> "$GITHUB_ENV"
+          # A key often loses its line ends, or its first and last lines, when it is pasted.
+          tr -d '\r\n' <<< "$UPDATE_KEY" | sed -E 's/\\n//g; s/-*(BEGIN|END) PRIVATE KEY-*//g' | tr -cd 'A-Za-z0-9+/=' |
+            base64 -d > "$RUNNER_TEMP/key.der" 2> /dev/null || true
+          openssl pkey -inform der -in "$RUNNER_TEMP/key.der" -pubout -outform der | cmp - assets/update-key.der
+          mkdir out
+          android/sign.sh "$RUNNER_TEMP/key.der" in/app-release-unsigned.apk "out/lys-android-$version.apk"
+          rm "$RUNNER_TEMP/key.der"
+          (cd out && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Publish
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          gh release create "android-v$version" out/* --target "$GITHUB_SHA" --title "Lys $version for Android" \
+            --notes-file android/NOTES.md --latest=false
+          # Windows must not see it.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$latest"

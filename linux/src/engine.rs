@@ -19,6 +19,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The parts of the engine that `App` holds.
+pub mod kit {
+    pub use cef::{rc::*, *};
+}
+pub const NAME: &str = "Chromium";
+
 /// Pages are told apart by the number that the engine gives to their browser.
 pub type Page = i32;
 
@@ -431,6 +437,12 @@ wrap_download_image_callback! {
             }
         }
     }
+}
+pub fn png(image: &Image) -> Option<Vec<u8>> {
+    let mut size = (0, 0);
+    let png = image.as_png(1.0, 1, Some(&mut size.0), Some(&mut size.1))?;
+    let mut bytes = vec![0; png.size()];
+    (png.data(Some(&mut bytes), 0) != 0).then_some(bytes)
 }
 /// Size of the icons of the sites, in the units of the interface.
 pub const ICON: u32 = 16;
@@ -866,7 +878,7 @@ pub fn put_pages_in(panel: Option<Panel>) {
 /// Behind the pages that do not choose a color.
 pub const PAPER: u32 = 0xffff_ffff;
 /// The page of a tab. Its browser comes later, with `Event::Created`.
-pub fn create_page(tab: u64, url: &str) -> Option<BrowserView> {
+pub fn create_page(tab: u64, url: &str, _private: bool) -> Option<BrowserView> {
     thread_local!(static CLIENT: Client = Handlers::new(
         Navigation::new(),
         Life::new(),

@@ -12,7 +12,11 @@ const OWN: &str = "nav:";
 const MAX_SITES: usize = 14;
 const MAX_DOWNLOADS: usize = 200;
 
-/// Sections and settings of the shared pages that do nothing on Linux yet.
+/// Sections and settings of the shared pages that do nothing here.
+#[cfg(phone)]
+use crate::desktop::ABSENT;
+/// The same, on Linux.
+#[cfg(not(phone))]
 const ABSENT: &[&str] = &[
     "account",
     "autofill",
@@ -98,17 +102,15 @@ impl Download {
         if saved.is_active() {
             saved.state = DownloadState::Stopped;
         }
-        Download { saved, number: 0, control: None }
+        // That of the system goes on without Lys.
+        let number = desktop::download_number(&saved.path);
+        Download { saved, number, control: None }
     }
 }
 
 fn strings() -> Value {
     let mut all = crate::i18n::all();
-    for name in ["about_text", "language_auto"] {
-        if let Some(s) = all.get_mut(name) {
-            *s = s.replace("Windows", "Linux");
-        }
-    }
+    desktop::adapt(&mut all);
     json!(all)
 }
 
@@ -117,7 +119,7 @@ impl App {
     pub(super) fn page_html(&self, name: &str) -> Option<String> {
         let mut data = json!({
             "strings": strings(), "space": self.space(), "dark": self.is_dark(), "absent": ABSENT,
-            "language": crate::i18n::engine_tag(&self.session.settings.language), "page": name,
+            "language": crate::i18n::engine_tag(&self.session.settings.language), "page": name, "phone": cfg!(phone),
         });
         let mut add = |more: Value| {
             if let (Some(d), Value::Object(m)) = (data.as_object_mut(), more) {
@@ -129,7 +131,9 @@ impl App {
                 let keys = |c: &shortcuts::Command| {
                     (c.name.to_string(), shortcuts::shown(c, &self.session.settings.shortcuts).into())
                 };
-                add(json!({ "keys": shortcuts::COMMANDS.iter().map(keys).collect::<serde_json::Map<_, _>>() }));
+                add(
+                    json!({ "keys": shortcuts::COMMANDS.iter().filter(|_| !cfg!(phone)).map(keys).collect::<serde_json::Map<_, _>>() }),
+                );
                 include_str!("../../pages/sidebar.html")
             }
             "home" => {
@@ -183,7 +187,7 @@ impl App {
             "shortcuts": self.shortcut_list(), "defaultFolder": desktop::downloads_folder(),
             "folder": engine::downloads_folder(), "version": env!("CARGO_PKG_VERSION"), "logo": logo(),
             "update": { "state": "" }, "dictionaries": [], "translations": [], "homeSites": self.home_sites(),
-            "engine": engine::version(), "engineName": "Chromium", "languages": crate::i18n::available(), "settings": s,
+            "engine": engine::version(), "engineName": engine::NAME, "languages": crate::i18n::available(), "settings": s,
             "searchEngines": s.engines.iter().map(|x| &x.name).filter(usual).collect::<Vec<_>>(),
             "icons": tabs::SPACE_ICONS,
         })
@@ -192,10 +196,14 @@ impl App {
     fn report(&self) -> String {
         let s = &self.session.settings;
         [
-            format!("Lys {} for Linux, Chromium {}", env!("CARGO_PKG_VERSION"), engine::version()),
+            format!(
+                "Lys {} for {}, {} {}",
+                env!("CARGO_PKG_VERSION"),
+                desktop::SYSTEM,
+                engine::NAME,
+                engine::version()
+            ),
             desktop::system_name(),
-            format!("Desktop {}", std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
-            format!("Session {}", std::env::var("XDG_SESSION_TYPE").unwrap_or_default()),
             format!("Language {}, theme {}", crate::i18n::engine_tag(&s.language), s.theme),
             format!("{} tabs, {} spaces", self.tabs.len(), self.session.spaces.len()),
             format!("Blocker {}", if s.blocker { "on" } else { "off" }),
@@ -264,7 +272,7 @@ impl App {
                 let entry = |d: &Download| {
                     let x = &d.saved;
                     let kind = store::safe_file_type(&x.file_type()).unwrap_or_default();
-                    let missing = x.state == DownloadState::Done && !std::path::Path::new(&x.path).is_file();
+                    let missing = x.state == DownloadState::Done && !desktop::is_there(&x.path);
                     json!({
                         "id": x.id, "title": x.file_name(), "state": x.state, "received": x.received, "total": x.total,
                         "time": x.time, "url": x.url, "missing": missing, "open": x.open, "held": false, "type": kind,
@@ -396,6 +404,8 @@ impl App {
                 }
             }
             ("open_page", _) => self.open_named(text),
+            #[cfg(phone)]
+            ("save_file" | "make_default", _) => engine::order(json!({ "do": key, "value": v })),
             ("open", "legal") if text.starts_with("https://") => self.open(text, false),
             ("finish", "news") => self.close(id),
             ("go", "home") => {
@@ -404,6 +414,7 @@ impl App {
                 }
             }
             ("open_background", "home") if store::is_web(text) => self.open(text, true),
+            ("address", "home") => self.focus_address(),
             ("home_sites", "home" | "settings") => self.set_home_sites(v),
             (_, "favorites" | "reading" | "history" | "downloads") => self.list_message(id, name, key, v),
             (_, "settings") => self.apply_setting(id, key, v),
@@ -661,6 +672,11 @@ impl App {
                 self.refresh_home();
             }
             "backups" => s.backups = on,
+            "suggestions" => s.suggestions = on,
+            "force_dark" => {
+                s.force_dark = on;
+                self.follow_privacy(false);
+            }
             "search_engine" => s.search_engine = text.into(),
             "save_engine" => {
                 let Ok(x) = serde_json::from_value::<SearchEngine>(v["engine"].clone()) else { return };
