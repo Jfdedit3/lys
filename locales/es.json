@@ -521,6 +521,7 @@
   "news_behind_text": "Una extensión ya no puede mantener abierto el motor después de Lys, con un icono de Microsoft Edge junto al reloj. Una lista larga de extensiones ahora se desplaza.",
   "news_language_text": "Un botón del reproductor cambia el idioma del audio y los subtítulos, en los sitios que ofrecen varios, como Netflix, Prime Video o YouTube. También se abre con la tecla C.",
   "news_075_text": "Las flechas izquierda y derecha del teclado siguen ahora la duración de los saltos elegida en los ajustes del reproductor, incluso después de hacer clic en la barra de progreso.",
+  "news_076_text": "Cada nueva versión en GitHub incluye ahora una primera versión de Lys para Debian y Ubuntu. Todavía le faltan algunas funciones.",
   "news_074_text": "El reproductor de Lys tiene nuevos iconos, una barra que muestra lo que está cargado y el tiempo bajo el ratón, y un menú para la velocidad.",
   "news_074_settings_text": "Un nuevo botón del reproductor, o la tecla S, ajusta la duración de los saltos, la velocidad, la repetición, el formato de imagen y los subtítulos. Estas opciones también están en los ajustes, salvo la repetición.",
   "news_073_text": "Cuando un sitio empieza solo el episodio siguiente, el reproductor de Lys pasa al nuevo título con un fundido.",

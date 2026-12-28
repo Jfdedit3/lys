@@ -47,6 +47,7 @@ Data is stored in `~/.local/share/Lys`.
 | `src/desktop.rs` | Folders, language and downloads, in the place of `src/desktop.rs` on Windows |
 | `src/crypto.rs` | Encryption, in the place of `src/crypto.rs` on Windows |
 | `package.sh` | Makes the `.deb` |
+| `licenses.py` | Collects the licenses of the dependencies for the package |
 
 Two rules of CEF shape the code:
 
@@ -61,4 +62,3 @@ Two rules of CEF shape the code:
 - Rules of the lists about any class or id, which need an answer from Lys to `pages/guard.js`
 - Video player, reading mode, translation, screenshots
 - New versions: the package has to be installed again by hand
-- The licenses of the dependencies of this version in `legal/licenses.json`, needed before it is released

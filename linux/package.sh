@@ -27,6 +27,7 @@ install -Dm 644 lys.desktop -t "$root/usr/share/applications"
 install -Dm 644 ../assets/lys.png -t "$root/usr/share/icons/hicolor/512x512/apps"
 install -m 644 ../LICENSE "$doc/copyright"
 install -m 644 LICENSE.cef "$doc/LICENSE.cef"
+python3 licenses.py | gzip -9n > "$doc/LICENSES.crates.gz"
 gzip -9nc "$out/release/CREDITS.html" > "$doc/CREDITS.chromium.html.gz"
 
 # Finds the packages that hold the libraries.

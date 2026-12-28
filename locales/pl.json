@@ -521,6 +521,7 @@
   "news_behind_text": "Rozszerzenie nie może już utrzymywać silnika po zamknięciu Lys, z ikoną Microsoft Edge obok zegara. Długą listę rozszerzeń można teraz przewijać.",
   "news_language_text": "Przycisk odtwarzacza zmienia język dźwięku i napisy na stronach, które oferują ich kilka, takich jak Netflix, Prime Video czy YouTube. Otwiera go też klawisz C.",
   "news_075_text": "Strzałki w lewo i w prawo używają teraz długości przeskoku wybranej w ustawieniach odtwarzacza, także po kliknięciu paska postępu.",
+  "news_076_text": "Wczesna wersja Lys dla systemów Debian i Ubuntu jest teraz dostępna z każdym nowym wydaniem na GitHubie. Brakuje w niej jeszcze niektórych funkcji.",
   "news_074_text": "Odtwarzacz Lys ma nowe ikony, pasek pokazujący wczytaną część i czas pod myszą oraz menu szybkości.",
   "news_074_settings_text": "Nowy przycisk odtwarzacza lub klawisz S ustawia długość przeskoku, szybkość, pętlę, format obrazu i napisy. Poza pętlą te opcje są też w ustawieniach.",
   "news_073_text": "Gdy witryna sama uruchamia następny odcinek, odtwarzacz Lys przechodzi do nowego tytułu przez przenikanie.",

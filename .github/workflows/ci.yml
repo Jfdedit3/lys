@@ -169,7 +169,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [browser, server, player]
+    needs: [browser, linux, server, player]
     concurrency: release
     permissions:
       contents: write
@@ -229,6 +229,18 @@ jobs:
           openssl dgst -sha256 -verify public.pem -signature signature signed
           jq -n --arg version "$VERSION" --arg sha256 "$hash" --arg signature "$(base64 -w0 signature)" \
             '{$version, $sha256, $signature}' > out/update.json
+      - uses: actions/download-artifact@v8
+        if: steps.look.outputs.new
+        with:
+          name: lys-linux
+          path: linux-out
+      - name: Add the package for Linux
+        if: steps.look.outputs.new
+        env:
+          VERSION: ${{ steps.look.outputs.version }}
+        run: |
+          mv "linux-out/lys_${VERSION}_amd64.deb" out/
+          (cd out && sha256sum "lys_${VERSION}_amd64.deb" >> SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
       - name: Publish
         if: steps.look.outputs.new
         env:
