@@ -10,7 +10,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use windows::{Win32::UI::Shell::AssocIsDangerous, core::HSTRING};
 
 const TOOLBAR: [&str; 6] = ["back", "forward", "reload", "address", "extensions", "downloads"];
 
@@ -634,7 +633,7 @@ pub const SEARCH_ENGINES: &[(&str, &str, &str)] = &[
 ];
 
 static PROFILE_DIR: OnceLock<PathBuf> = OnceLock::new();
-/// Defaults to `%LOCALAPPDATA%`, overridden by `--profile <dir>`.
+/// Defaults to the data folder of the system, overridden by `--profile <dir>`.
 pub fn profile_dir() -> &'static PathBuf {
     PROFILE_DIR.get_or_init(|| {
         let mut a = std::env::args().skip(1);
@@ -653,7 +652,7 @@ pub fn profile_dir() -> &'static PathBuf {
 }
 
 pub fn usual_dir() -> PathBuf {
-    PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or(".".into())).join(crate::window::APP_NAME)
+    crate::desktop::data_folder().join(crate::window::APP_NAME)
 }
 
 pub fn is_new_profile() -> bool {
@@ -900,6 +899,9 @@ pub fn give_back_file(path: &str, url: &str) -> bool {
     } else if fs::rename(&second, path).is_err() {
         return false;
     }
+    if !cfg!(windows) {
+        return true;
+    }
     // Windows checks the programs that carry this mark when they start.
     let mark = format!("{path}:Zone.Identifier");
     if fs::metadata(&mark).is_err() {
@@ -915,8 +917,7 @@ pub fn safe_file_type(text: &str) -> Option<String> {
         ["iso", "img", "vhd", "vhdx", "jar", "jnlp", "html", "htm", "xhtml", "svg", "py", "pyw", "lnk", "appinstaller"];
     let kind = text.trim().trim_start_matches(['*', '.']).to_lowercase();
     let is_name = !kind.is_empty() && kind.len() <= 12 && kind.chars().all(|c| c.is_ascii_alphanumeric());
-    let dangerous = || unsafe { AssocIsDangerous(&HSTRING::from(format!(".{kind}"))) }.as_bool();
-    (is_name && !MORE.contains(&kind.as_str()) && !dangerous()).then_some(kind)
+    (is_name && !MORE.contains(&kind.as_str()) && !crate::desktop::is_dangerous(&kind)).then_some(kind)
 }
 /// A file of this name that does not exist yet.
 pub fn free_file(folder: &Path, name: &str, kind: &str) -> PathBuf {
@@ -992,6 +993,7 @@ mod tests {
         fs::remove_file(&*path).unwrap();
         assert!(give_back_file(&path, "https://example.com/a.exe"));
         assert_eq!(fs::read_to_string(&*path).unwrap(), "x");
+        #[cfg(windows)]
         assert!(fs::read_to_string(format!("{path}:Zone.Identifier")).unwrap().contains("ZoneId=3"));
         assert!(!second_name(&path).exists());
         fs::remove_file(&*path).unwrap();

@@ -12,11 +12,9 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
-    rc::Rc,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant, SystemTime},
 };
-use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
 #[derive(Default)]
 pub struct Blocker {
@@ -32,7 +30,7 @@ pub struct Blocker {
     total: Duration,
     worst: Duration,
     /// What each site needs, until something changes.
-    looks: HashMap<String, Rc<Look>>,
+    looks: HashMap<String, Arc<Look>>,
     last_look: u32,
 }
 thread_local!(pub static BLOCKER: RefCell<Blocker> = RefCell::default());
@@ -99,7 +97,7 @@ impl Blocker {
         r.redirect.as_deref().and_then(read_data).map_or(Verdict::Blocked, |(kind, v)| Verdict::Replaced(kind, v))
     }
     /// What the pages of this host need, when there is something.
-    pub fn look(&mut self, url: &str) -> Option<Rc<Look>> {
+    pub fn look(&mut self, url: &str) -> Option<Arc<Look>> {
         if !url.starts_with("http") || !self.applies_to(url) {
             return None;
         }
@@ -133,7 +131,7 @@ impl Blocker {
             crate::webtools::script(include_str!("../pages/guard.js")),
         );
         self.last_look += 1;
-        let look = Rc::new(Look {
+        let look = Arc::new(Look {
             script,
             number: self.last_look,
             exceptions: r.exceptions.into_iter().chain(own.exceptions).collect(),
@@ -184,23 +182,6 @@ fn full_host(url: &str) -> &str {
 fn read_data(url: &str) -> Option<(String, Vec<u8>)> {
     let (kind, content) = url.strip_prefix("data:")?.split_once(";base64,")?;
     Some((kind.into(), BASE64_STANDARD.decode(content).ok()?))
-}
-
-pub fn resource_type(c: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
-    match c {
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "subdocument",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => {
-            "xmlhttprequest"
-        }
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
-        _ => "other",
-    }
 }
 
 /// Rules from the user and from lists that are known to be safe can use every script.

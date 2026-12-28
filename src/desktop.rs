@@ -13,22 +13,51 @@ use windows::{
         HttpClient,
     },
     Win32::{
+        Globalization::{DATE_LONGDATE, GetDateFormatEx, GetUserDefaultLocaleName},
         System::{
             Com::{COINIT_MULTITHREADED, CoInitializeEx},
             Registry::HKEY_CURRENT_USER,
+            SystemInformation::GetLocalTime,
             Threading::GetCurrentProcessId,
         },
         UI::{
             Shell::{
-                AL_EFFECTIVE, AT_URLPROTOCOL, ApplicationAssociationRegistration, IApplicationAssociationRegistration,
-                IShellItem, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, SHCreateItemFromParsingName,
-                SetCurrentProcessExplicitAppUserModelID,
+                AL_EFFECTIVE, AT_URLPROTOCOL, ApplicationAssociationRegistration, AssocIsDangerous,
+                IApplicationAssociationRegistration, IShellItem, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify,
+                SHCreateItemFromParsingName, SetCurrentProcessExplicitAppUserModelID,
             },
             WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
         },
     },
-    core::{HSTRING, Result},
+    core::{HSTRING, PCWSTR, Result},
 };
+
+/// Where the programs of this user keep their data.
+pub fn data_folder() -> PathBuf {
+    PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or(".".into()))
+}
+/// Full Windows locale, such as `fr-FR`.
+pub fn system_locale() -> String {
+    let mut b = [0u16; 85];
+    let n = unsafe { GetUserDefaultLocaleName(&mut b) };
+    String::from_utf16_lossy(&b[..(n.max(1) - 1) as usize])
+}
+/// The date of today, written in full in a language such as `fr` or `pt-BR`.
+pub fn long_date(language: &str) -> String {
+    let mut text = [0u16; 120];
+    let name = HSTRING::from(language);
+    let n = unsafe { GetDateFormatEx(&name, DATE_LONGDATE, None, PCWSTR::null(), Some(&mut text), None) };
+    String::from_utf16_lossy(&text[..(n.max(1) - 1) as usize])
+}
+/// Year, month, day, hour, minute and second.
+pub fn local_time() -> [u16; 6] {
+    let t = unsafe { GetLocalTime() };
+    [t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond]
+}
+/// Whether Windows says that files of this type, in lower case without a dot, could run something.
+pub fn is_dangerous(kind: &str) -> bool {
+    unsafe { AssocIsDangerous(&HSTRING::from(format!(".{kind}"))) }.as_bool()
+}
 
 /// Downloads a file. Filter lists and extensions use this: `URLDownloadToFile` fails on some copies of Windows.
 pub fn download(url: &str) -> Option<Vec<u8>> {

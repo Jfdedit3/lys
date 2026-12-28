@@ -3,7 +3,6 @@ use crate::store::{self, Favorite, Reading, SavedDownload, SavedWindow, Session,
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::{cell::RefCell, fs, path::PathBuf};
-use windows::Win32::System::SystemInformation::GetLocalTime;
 
 pub const FOLDER: &str = "backups";
 /// What the next start puts back.
@@ -16,9 +15,9 @@ fn folder() -> PathBuf {
 }
 /// `2026-12-20.json`, with the time when it is wanted. Names sort by date.
 fn file_name(with_time: bool) -> String {
-    let t = unsafe { GetLocalTime() };
-    let day = format!("{}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay);
-    if with_time { format!("{day}-{:02}{:02}{:02}.json", t.wHour, t.wMinute, t.wSecond) } else { format!("{day}.json") }
+    let [year, month, day, hour, minute, second] = crate::desktop::local_time();
+    let day = format!("{year}-{month:02}-{day:02}");
+    if with_time { format!("{day}-{hour:02}{minute:02}{second:02}.json") } else { format!("{day}.json") }
 }
 
 /// The part that backups and exports share.

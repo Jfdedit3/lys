@@ -39,7 +39,7 @@ It is written to `target/release/lys-setup.exe`. It installs Lys for the current
 rights, and also repairs, updates and removes it. A copy installed this way looks for new versions once a day: each
 release has an `update.json` that gives the version and the hash of its installer, signed by the publisher.
 
-To release, change `version` in `Cargo.toml` on `main`. CI then builds, signs and publishes the new version. It signs with
+To release, change `version` in `Cargo.toml` and in `linux/Cargo.toml` on `main`. CI then builds, signs and publishes the new version. It signs with
 the Actions secret `UPDATE_KEY`, the private half of `assets/update-key.der`: without it, nothing is released.
 
 Data is stored in `%LOCALAPPDATA%\Lys`. Use a separate profile while developing:
@@ -50,6 +50,8 @@ cargo run -- --profile C:\path\to\test-profile
 
 `--quit` closes all windows of the running copy. They open again at the next start. `--new-window` and `--private-window`
 open a window in the running copy.
+
+An early version for Debian and Ubuntu is in [`linux/`](linux/README.md), with its own instructions.
 
 ## Project layout
 
@@ -74,6 +76,7 @@ open a window in the running copy.
 | `src/updates.rs` | New versions of an installed copy, checked with a signature |
 | `setup/` | Installer and uninstaller, with their own translations |
 | `pages/` | HTML, CSS and JavaScript of the app pages, and the scripts added to websites |
+| `linux/` | Version for Linux, with its own README. It also compiles some files of `src/` |
 | `server/` | Server of the accounts, with its own README |
 | `locales/` | One file per language |
 | `legal/` | Privacy policy, terms and third-party licenses |

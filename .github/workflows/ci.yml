@@ -93,6 +93,43 @@ jobs:
           LYS_TEST_DATABASE: postgres://lys:lys@localhost/lys
         run: cargo test --locked
 
+  linux:
+    name: Linux
+    # The package works on the later versions, but not on the earlier ones.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: linux
+    env:
+      CEF_PATH: ${{ github.workspace }}/../cef
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: linux
+          cache-directories: ${{ github.workspace }}/../cef
+      - name: Install the libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libnss3-dev libgtk-3-dev libasound2-dev libcups2-dev
+
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Package
+        run: ./package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lys-linux
+          path: linux/target/*.deb
+
   player:
     name: Video player
     runs-on: ubuntu-latest
@@ -119,6 +156,10 @@ jobs:
       - name: Server
         if: always()
         working-directory: server
+        run: cargo audit
+      - name: Linux
+        if: always()
+        working-directory: linux
         run: cargo audit
 
   # A new version in Cargo.toml, once on main, becomes a release. The copies that are installed find it from there, and

@@ -1,0 +1,24 @@
+[package]
+name = "lys"
+version = "0.7.5"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Jfdedit3/lys"
+
+[dependencies]
+# Without `single-thread`, as the network and the interface have a thread each.
+adblock = { version = "0.13.7", default-features = false, features = ["css-validation", "embedded-domain-resolver", "full-regex-handling"] }
+base64 = "0.23.1"
+cef = { version = "158.1.1", default-features = false }
+libc = "0.2"
+ring = "0.17"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -2,7 +2,7 @@
 //! Callbacks only post events. `App` handles them later, which avoids re-entrancy.
 use crate::{
     app::{Action, Event, LinkPlace, post, post_for},
-    blocker::{self, BLOCKER, Look, Verdict},
+    blocker::{BLOCKER, Look, Verdict},
     extensions::{self, Extension},
     notifications::Message,
     store::{self, DownloadState, SavedDownload},
@@ -13,6 +13,7 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     rc::{Rc, Weak},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -222,6 +223,24 @@ impl Privacy {
 }
 
 /// Where the engine keeps the number of a script, which it gives later. Empty until then.
+/// Name that the filter lists give to a kind of request.
+fn resource_type(c: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
+    match c {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => "subdocument",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => "stylesheet",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => "image",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => "media",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => "font",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => "script",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => {
+            "xmlhttprequest"
+        }
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET => "websocket",
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => "ping",
+        _ => "other",
+    }
+}
+
 type ScriptId = Rc<RefCell<String>>;
 /// A script that runs in each new page before those of the site, and in its frames.
 ///
@@ -309,7 +328,7 @@ struct Guard {
     /// `App` was told about the last count, and has not read it yet.
     told: Cell<bool>,
     /// Scripts by host, for the page and its frames.
-    scripts: RefCell<Vec<(Rc<Look>, PageScript)>>,
+    scripts: RefCell<Vec<(Arc<Look>, PageScript)>>,
     privacy: RefCell<Option<(u32, PageScript)>>,
     /// The last address that was cleaned. A site that adds its trackers again gets its way.
     cleaned: RefCell<Option<(String, Instant)>>,
@@ -329,12 +348,12 @@ impl Guard {
         });
     }
     /// What a frame needs. The choices of the user are about the page, not about its frames.
-    fn look_of_frame(&self, url: &str) -> Option<Rc<Look>> {
+    fn look_of_frame(&self, url: &str) -> Option<Arc<Look>> {
         BLOCKER.with_borrow_mut(|b| b.look(&self.url.borrow()).and_then(|_| b.look(url)))
     }
-    fn add(&self, web: &ICoreWebView2, look: Option<Rc<Look>>) {
+    fn add(&self, web: &ICoreWebView2, look: Option<Arc<Look>>) {
         let mut scripts = self.scripts.borrow_mut();
-        if let Some(l) = look.filter(|l| !scripts.iter().any(|s| Rc::ptr_eq(l, &s.0))) {
+        if let Some(l) = look.filter(|l| !scripts.iter().any(|s| Arc::ptr_eq(l, &s.0))) {
             // The frames of the next page are often on the same sites.
             if scripts.len() > 8 {
                 scripts.remove(0);
@@ -964,7 +983,7 @@ impl Page {
                     if k == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT && u == *page {
                         return Ok(());
                     }
-                    let verdict = BLOCKER.with_borrow_mut(|b| b.check(&u, &page, blocker::resource_type(k)));
+                    let verdict = BLOCKER.with_borrow_mut(|b| b.check(&u, &page, resource_type(k)));
                     let (code, reason, headers, body) = match verdict {
                         Verdict::Allowed => return Ok(()),
                         Verdict::Blocked => (403, w!("Blocked"), String::new(), None),

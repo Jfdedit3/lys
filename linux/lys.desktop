@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Lys
+GenericName=Web Browser
+GenericName[fr]=Navigateur web
+Comment=Browse the web without ads
+Comment[fr]=Naviguer sur le web sans publicité
+Exec=lys %U
+Icon=lys
+Terminal=false
+StartupWMClass=lys
+StartupNotify=true
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
