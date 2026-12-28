@@ -471,7 +471,7 @@
   "player_forward": "Avançar 10 segundos",
   "player_settings": "Definições do leitor",
   "player_jump": "Duração dos saltos",
-  "player_jump_hint": "Para os botões recuar e avançar, e as teclas J e L",
+  "player_jump_hint": "Para os botões recuar e avançar, as setas esquerda e direita, e as teclas J e L",
   "player_keep_speed": "Manter a velocidade",
   "player_keep_speed_hint": "Os vídeos seguintes começam à última velocidade escolhida no leitor.",
   "player_loop": "Repetir",

@@ -471,7 +471,7 @@
   "player_forward": "Avancer de 10 secondes",
   "player_settings": "Paramètres du lecteur",
   "player_jump": "Durée des sauts",
-  "player_jump_hint": "Pour les boutons reculer et avancer, et les touches J et L",
+  "player_jump_hint": "Pour les boutons reculer et avancer, les flèches gauche et droite, et les touches J et L",
   "player_keep_speed": "Garder la vitesse",
   "player_keep_speed_hint": "Les vidéos suivantes démarrent à la dernière vitesse choisie dans le lecteur.",
   "player_loop": "Lire en boucle",

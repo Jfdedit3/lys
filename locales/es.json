@@ -471,7 +471,7 @@
   "player_forward": "Avanzar 10 segundos",
   "player_settings": "Ajustes del reproductor",
   "player_jump": "Duración de los saltos",
-  "player_jump_hint": "Para los botones de retroceder y avanzar, y las teclas J y L",
+  "player_jump_hint": "Para los botones de retroceder y avanzar, las flechas izquierda y derecha, y las teclas J y L",
   "player_keep_speed": "Mantener la velocidad",
   "player_keep_speed_hint": "Los siguientes vídeos empiezan a la última velocidad elegida en el reproductor.",
   "player_loop": "Repetir",

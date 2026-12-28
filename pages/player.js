@@ -1168,7 +1168,7 @@
       if(inline&&!inside.activeElement)return;
       const range=inside.activeElement?.type==='range',button=inside.activeElement?.tagName==='BUTTON';
       const uses={Escape:()=>!menu.hidden?(menu.hidden=true,opener.focus()):document.fullscreenElement?document.exitFullscreen():inline?inside.activeElement.blur():close(),k:toggle,m:mute,f:fill,
-        ArrowLeft:()=>jump(-5),ArrowRight:()=>jump(5),j:()=>jump(-prefs.jump),l:()=>jump(prefs.jump),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
+        ArrowLeft:()=>jump(-prefs.jump),ArrowRight:()=>jump(prefs.jump),j:()=>jump(-prefs.jump),l:()=>jump(prefs.jump),ArrowUp:()=>setVolume(v.volume+.05),ArrowDown:()=>setVolume(v.volume-.05),
         '<':()=>setSpeed(-1),'>':()=>setSpeed(1),n:next,q:choose,a:chooseAnime,c:chooseLanguage,s:()=>{if(!closes(settings))showSettings()}};
       if(!button)uses[' ']=toggle;
       if(!inline||uses[e.key.length===1?e.key.toLowerCase():e.key]||button||range)e.stopImmediatePropagation();
@@ -1177,7 +1177,9 @@
         e.preventDefault();lines.at(i%lines.length).focus();
         return wake();
       }
-      if(e.key==='Tab'||range&&e.key.startsWith('Arrow')||button&&(e.key===' '||e.key==='Enter'))return wake();
+      // On the bar of the time too, where the engine would only move by a thousandth.
+      const skips=inside.activeElement===seek&&/^Arrow(Left|Right)$/.test(e.key);
+      if(e.key==='Tab'||range&&e.key.startsWith('Arrow')&&!skips||button&&(e.key===' '||e.key==='Enter'))return wake();
       const use=uses[e.key.length===1?e.key.toLowerCase():e.key];
       if(use){e.preventDefault();use();if(shown)wake()}
     },{capture:true});

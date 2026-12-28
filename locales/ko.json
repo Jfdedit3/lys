@@ -471,7 +471,7 @@
   "player_forward": "10초 앞으로",
   "player_settings": "플레이어 설정",
   "player_jump": "건너뛰기 길이",
-  "player_jump_hint": "뒤로 및 앞으로 버튼과 J, L 키에 적용됩니다",
+  "player_jump_hint": "뒤로 및 앞으로 버튼, 왼쪽 및 오른쪽 화살표, J 및 L 키에 적용됩니다",
   "player_keep_speed": "속도 유지",
   "player_keep_speed_hint": "다음 동영상도 플레이어에서 마지막으로 선택한 속도로 시작합니다.",
   "player_loop": "반복 재생",

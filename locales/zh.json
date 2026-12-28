@@ -471,7 +471,7 @@
   "player_forward": "前进 10 秒",
   "player_settings": "播放器设置",
   "player_jump": "跳转时长",
-  "player_jump_hint": "用于后退和前进按钮，以及 J 和 L 键",
+  "player_jump_hint": "用于后退和前进按钮、左右方向键，以及 J 和 L 键",
   "player_keep_speed": "保持速度",
   "player_keep_speed_hint": "后续视频将以播放器中最后选择的速度开始播放。",
   "player_loop": "循环播放",

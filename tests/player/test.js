@@ -383,6 +383,14 @@ const tests = {
     await p.evaluate(() => { v.pause(); v.currentTime = 0; });
     await p.locator('lys-player button[title="Forward 30 seconds"]').click();
     await is('and the button that skips', () => v.currentTime > 10);
+    await p.look({ jump: 15 });
+    await p.evaluate(() => { v.currentTime = 0; });
+    await p.keyboard.press('ArrowRight');
+    await is('so do the arrows', () => Math.abs(v.currentTime - 15) < .1);
+    await p.locator('lys-player .seek').focus();
+    await p.keyboard.press('ArrowLeft');
+    await is('even on the bar', () => v.currentTime < .1);
+    await p.look({ jump: 30 });
     const line = name => p.locator('lys-player .menu button', { hasText: name });
     await p.keyboard.press('s');
     await line('Skip length').click();

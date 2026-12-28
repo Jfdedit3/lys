@@ -471,7 +471,7 @@
   "player_forward": "Do przodu o 10 sekund",
   "player_settings": "Ustawienia odtwarzacza",
   "player_jump": "Długość przeskoku",
-  "player_jump_hint": "Dla przycisków cofania i przewijania oraz klawiszy J i L",
+  "player_jump_hint": "Dla przycisków cofania i przewijania, strzałek w lewo i w prawo oraz klawiszy J i L",
   "player_keep_speed": "Zachowaj szybkość",
   "player_keep_speed_hint": "Kolejne filmy zaczynają się z ostatnią szybkością wybraną w odtwarzaczu.",
   "player_loop": "Odtwarzaj w pętli",

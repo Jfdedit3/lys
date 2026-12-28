@@ -471,7 +471,7 @@
   "player_forward": "10 Sekunden vor",
   "player_settings": "Player-Einstellungen",
   "player_jump": "Sprungweite",
-  "player_jump_hint": "Für die Tasten Zurück und Vor sowie J und L",
+  "player_jump_hint": "Für die Schaltflächen Zurück und Vor, die Pfeiltasten links und rechts sowie J und L",
   "player_keep_speed": "Tempo beibehalten",
   "player_keep_speed_hint": "Die nächsten Videos starten mit dem zuletzt im Player gewählten Tempo.",
   "player_loop": "Wiederholen",

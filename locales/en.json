@@ -471,7 +471,7 @@
   "player_forward": "Forward 10 seconds",
   "player_settings": "Player settings",
   "player_jump": "Skip length",
-  "player_jump_hint": "For the back and forward buttons, and the J and L keys",
+  "player_jump_hint": "For the back and forward buttons, the left and right arrows, and the J and L keys",
   "player_keep_speed": "Keep the speed",
   "player_keep_speed_hint": "The next videos start at the last speed chosen in the player.",
   "player_loop": "Loop",

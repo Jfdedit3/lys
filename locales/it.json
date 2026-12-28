@@ -471,7 +471,7 @@
   "player_forward": "Avanti di 10 secondi",
   "player_settings": "Impostazioni del lettore",
   "player_jump": "Durata dei salti",
-  "player_jump_hint": "Per i pulsanti indietro e avanti e i tasti J e L",
+  "player_jump_hint": "Per i pulsanti indietro e avanti, le frecce sinistra e destra e i tasti J e L",
   "player_keep_speed": "Mantieni la velocità",
   "player_keep_speed_hint": "I video successivi partono con l'ultima velocità scelta nel lettore.",
   "player_loop": "Ripeti",

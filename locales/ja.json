@@ -471,7 +471,7 @@
   "player_forward": "10 秒進む",
   "player_settings": "プレーヤーの設定",
   "player_jump": "スキップする長さ",
-  "player_jump_hint": "戻る・進むボタンと J・L キーに適用されます",
+  "player_jump_hint": "戻る・進むボタン、左右の矢印キー、J・L キーに適用されます",
   "player_keep_speed": "速度を維持",
   "player_keep_speed_hint": "次の動画も、プレーヤーで最後に選んだ速度で始まります。",
   "player_loop": "繰り返し再生",

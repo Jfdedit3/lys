@@ -471,7 +471,7 @@
   "player_forward": "تقديم 10 ثوانٍ",
   "player_settings": "إعدادات المشغّل",
   "player_jump": "مدة التخطي",
-  "player_jump_hint": "لزرّي الرجوع والتقديم ومفتاحي J وL",
+  "player_jump_hint": "لزرّي الرجوع والتقديم والسهمين الأيسر والأيمن ومفتاحي J وL",
   "player_keep_speed": "الاحتفاظ بالسرعة",
   "player_keep_speed_hint": "تبدأ مقاطع الفيديو التالية بآخر سرعة اختيرت في المشغّل.",
   "player_loop": "تكرار",

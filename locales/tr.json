@@ -471,7 +471,7 @@
   "player_forward": "10 saniye ileri",
   "player_settings": "Oynatıcı ayarları",
   "player_jump": "Atlama süresi",
-  "player_jump_hint": "Geri ve ileri düğmeleri ile J ve L tuşları için",
+  "player_jump_hint": "Geri ve ileri düğmeleri, sol ve sağ oklar ile J ve L tuşları için",
   "player_keep_speed": "Hızı koru",
   "player_keep_speed_hint": "Sonraki videolar oynatıcıda seçilen son hızla başlar.",
   "player_loop": "Döngüye al",
