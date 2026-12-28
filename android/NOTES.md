@@ -1,4 +1,4 @@
-First version of Lys for Android 10 and later.
+First version of Lys for Android 11 and later.
 
 Download `lys-android-0.1.0.apk` on your phone and open it. Android asks once whether your browser may install apps.
 

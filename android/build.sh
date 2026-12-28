@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 kind=${1:-debug}
 ndk=${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}
 tools=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin
-api=29
+api=30
 for abi in ${ABIS:-arm64-v8a armeabi-v7a x86_64}; do
   case $abi in
     arm64-v8a) target=aarch64-linux-android; clang=$target$api-clang ;;

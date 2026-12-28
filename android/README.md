@@ -1,6 +1,6 @@
 # Lys for Android
 
-An early version of Lys for phones and tablets, from Android 10. Pages are displayed by the Chromium of the system,
+An early version of Lys for phones and tablets, from Android 11. Pages are displayed by the Chromium of the system,
 [Android System WebView](https://play.google.com/store/apps/details?id=com.google.android.webview), 123 or later.
 
 The app has two parts. The library, in Rust, decides: tabs, spaces, folders, settings, history, blocker. Most of it comes

@@ -13,7 +13,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "fr.lys.browser"
-        minSdk = 29
+        minSdk = 30
         targetSdk = 36
         versionName = lys.drop(1).joinToString(".")
         versionCode = lys.drop(1).map { it.toInt() }.reduce { all, part -> all * 1000 + part }
