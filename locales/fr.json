@@ -520,6 +520,7 @@
   "news_previews_text": "Le lecteur Lys laisse tranquilles les aperçus et les bandes-annonces, comme ceux de Prime Video, et ne remplace que la vidéo que tu lances.",
   "news_behind_text": "Une extension ne peut plus garder le moteur ouvert après Lys, avec une icône Microsoft Edge près de l'horloge. Une longue liste d'extensions défile maintenant.",
   "news_language_text": "Un bouton du lecteur change la langue du son et les sous-titres, sur les sites qui en proposent plusieurs, comme Netflix, Prime Video ou YouTube. La touche C l'ouvre aussi.",
+  "news_075_text": "Les flèches gauche et droite du clavier suivent maintenant la durée des sauts choisie dans les paramètres du lecteur, même après un clic sur la barre de lecture.",
   "news_074_text": "Le lecteur Lys a de nouvelles icônes, une barre qui montre ce qui est chargé et l'heure sous la souris, et un menu pour la vitesse.",
   "news_074_settings_text": "Un nouveau bouton du lecteur, ou la touche S, règle la durée des sauts, la vitesse, la boucle, le format de l'image et les sous-titres. Ces choix sont aussi dans les réglages, sauf la boucle.",
   "news_073_text": "Quand un site lance tout seul l'épisode suivant, le lecteur Lys passe au nouveau titre en fondu.",

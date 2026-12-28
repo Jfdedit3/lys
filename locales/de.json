@@ -520,6 +520,7 @@
   "news_previews_text": "Der Lys-Player lässt Vorschauen und Trailer in Ruhe, etwa die von Prime Video, und ersetzt nur das Video, das du startest.",
   "news_behind_text": "Eine Erweiterung kann die Engine nach Lys nicht mehr offen halten, mit einem Microsoft-Edge-Symbol neben der Uhr. Eine lange Liste von Erweiterungen lässt sich jetzt scrollen.",
   "news_language_text": "Der Player hat eine Schaltfläche für die Sprache des Tons und die Untertitel, auf Seiten mit mehreren, etwa Netflix, Prime Video oder YouTube. Auch die Taste C öffnet sie.",
+  "news_075_text": "Die Pfeiltasten links und rechts folgen jetzt der Sprungweite aus den Player-Einstellungen, auch nach einem Klick auf die Zeitleiste.",
   "news_074_text": "Der Lys-Player hat neue Symbole, eine Leiste, die das Geladene und die Zeit unter der Maus zeigt, und ein Menü für das Tempo.",
   "news_074_settings_text": "Eine neue Schaltfläche im Player oder die Taste S regelt Sprungweite, Tempo, Wiederholung, Bildformat und Untertitel. Bis auf die Wiederholung steht all das auch in den Einstellungen.",
   "news_073_text": "Wenn eine Seite die nächste Folge von selbst startet, blendet der Lys-Player zum neuen Titel über.",
