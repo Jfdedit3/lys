@@ -520,6 +520,8 @@
   "news_previews_text": "El reproductor de Lys deja en paz las vistas previas y los tráileres, como los de Prime Video, y solo sustituye el vídeo que inicias.",
   "news_behind_text": "Una extensión ya no puede mantener abierto el motor después de Lys, con un icono de Microsoft Edge junto al reloj. Una lista larga de extensiones ahora se desplaza.",
   "news_language_text": "Un botón del reproductor cambia el idioma del audio y los subtítulos, en los sitios que ofrecen varios, como Netflix, Prime Video o YouTube. También se abre con la tecla C.",
+  "news_074_text": "El reproductor de Lys tiene nuevos iconos, una barra que muestra lo que está cargado y el tiempo bajo el ratón, y un menú para la velocidad.",
+  "news_074_settings_text": "Un nuevo botón del reproductor, o la tecla S, ajusta la duración de los saltos, la velocidad, la repetición, el formato de imagen y los subtítulos. Estas opciones también están en los ajustes, salvo la repetición.",
   "news_073_text": "Cuando un sitio empieza solo el episodio siguiente, el reproductor de Lys pasa al nuevo título con un fundido.",
   "news_072_text": "Los enlaces de Lys llevan a este repositorio, y Windows conoce el nombre del programa.",
   "news_071_text": "La ventana permanece en la pantalla, el administrador de tareas muestra la memoria, las listas de filtros y las extensiones se descargan, y las pestañas ocultas devuelven su memoria antes.",
