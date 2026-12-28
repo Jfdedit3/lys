@@ -134,6 +134,7 @@ pub struct Settings {
     pub player_sites: BTreeMap<String, bool>,
     /// Mode of Anime4K that the player uses on some sites, by host.
     pub player_anime: BTreeMap<String, String>,
+    pub player_look: PlayerLook,
     /// Nothing plays in a page that the user has not touched.
     pub block_autoplay: bool,
     /// Tools over the pages of `localhost`.
@@ -226,6 +227,7 @@ impl Default for Settings {
             player_replace: "ask".into(),
             player_sites: BTreeMap::new(),
             player_anime: BTreeMap::new(),
+            player_look: PlayerLook::default(),
             block_autoplay: false,
             local_toolbar: true,
             backups: true,
@@ -258,6 +260,7 @@ impl Settings {
         self.open_types = self.open_types.iter().filter_map(|k| safe_file_type(k)).collect();
         self.text_size = self.text_size.clamp(80, 160);
         self.reader = std::mem::take(&mut self.reader).checked();
+        self.player_look = std::mem::take(&mut self.player_look).checked();
     }
 }
 
@@ -287,6 +290,57 @@ impl ReaderLook {
         }
         self.voice = self.voice.chars().take(100).collect();
         self
+    }
+}
+
+/// What the user chose in the player, for every site.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PlayerLook {
+    /// Seconds that its two buttons skip.
+    pub jump: u32,
+    /// The next videos start at `speed`, the last one chosen.
+    pub keep_speed: bool,
+    pub speed: f32,
+    /// How a video fills the window: `fit`, `crop` or `stretch`.
+    pub picture: String,
+    /// Size of the subtitles, in percent.
+    pub words_size: u32,
+    /// The subtitles have a dark background.
+    pub words_box: bool,
+    /// Shows the time left instead of the length.
+    pub time_left: bool,
+}
+impl Default for PlayerLook {
+    fn default() -> Self {
+        PlayerLook {
+            jump: 10,
+            keep_speed: false,
+            speed: 1.0,
+            picture: "fit".into(),
+            words_size: 100,
+            words_box: true,
+            time_left: false,
+        }
+    }
+}
+impl PlayerLook {
+    /// It comes from a web page, so nothing in it is taken as it is.
+    pub fn checked(mut self) -> Self {
+        (self.jump, self.words_size) = (self.jump.clamp(5, 60), self.words_size.clamp(50, 200));
+        self.speed = if self.speed.is_finite() { self.speed.clamp(0.25, 3.0) } else { 1.0 };
+        if !["crop", "stretch"].contains(&self.picture.as_str()) {
+            self.picture = "fit".into();
+        }
+        self
+    }
+    /// With the values of a JSON object in the place of its own, or nothing when they are not of the right kind.
+    pub fn with(&self, change: &serde_json::Value) -> Option<Self> {
+        let mut all = serde_json::to_value(self).ok()?;
+        for (k, v) in change.as_object()? {
+            *all.get_mut(k)? = v.clone();
+        }
+        serde_json::from_value::<Self>(all).ok().map(Self::checked)
     }
 }
 
@@ -920,6 +974,15 @@ pub fn encode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reads_the_look_of_the_player_safely() {
+        let look = PlayerLook::default();
+        let x = look.with(&serde_json::json!({ "jump": 9999, "speed": 1.5, "picture": "</script>" })).unwrap();
+        assert_eq!((x.jump, x.speed, x.picture.as_str(), x.words_size), (60, 1.5, "fit", 100));
+        for bad in [serde_json::json!({ "jump": "x" }), serde_json::json!({ "other": 1 }), serde_json::json!([1])] {
+            assert!(look.with(&bad).is_none(), "{bad}");
+        }
+    }
     #[test]
     fn keeps_a_held_file() {
         let path = std::env::temp_dir().join(format!("lys-held-{}.exe", std::process::id()));

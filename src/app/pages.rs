@@ -661,6 +661,11 @@ impl App {
                 };
                 self.apply_player_choice();
             }
+            "player_look" => {
+                let Some(look) = self.data.settings.player_look.with(v) else { return };
+                self.data.settings.player_look = look;
+                self.apply_player_look();
+            }
             "auto_float" => self.data.settings.auto_float = v.as_bool().unwrap_or(true),
             "backups" => self.data.settings.backups = v.as_bool().unwrap_or(true),
             "local_toolbar" => {
@@ -854,6 +859,7 @@ impl App {
         self.apply_smartscreen();
         self.apply_autoplay();
         self.apply_player();
+        self.apply_player_look();
         self.update_tiles();
         self.scroll = 0.0;
         self.rescale();

@@ -41,6 +41,8 @@ const pages = {
   // Another site that does not let its video be read.
   protectedVideo: video(),
   controls: video(),
+  settings: `${video()}<script>const t=v.addTextTrack('subtitles');t.mode='showing';t.addCue(new VTTCue(0,19,'Hello'))</script><div class=vjs-text-track-display>Hello</div>`,
+  settingsFrame: frame('one'),
   // Netflix and Prime Video start the next episode by themselves.
   autoplay: `<title>Episode 1</title>${video()}`,
   noLanguage: video(),
@@ -367,6 +369,50 @@ const tests = {
     await p.anime('fast');
     await is('a mode chosen before the first answer of Lys is kept', () => document.querySelector('lys-player').shadowRoot.querySelector('.anime').getAttribute('aria-pressed') === 'true');
   },
+  async settings(p, is) {
+    await p.press();
+    await is('Lys is asked for the settings', () => told.includes('nav-look'));
+    await p.look({ jump: 30, keep_speed: true, speed: 1.5, picture: 'crop', words_size: 150, words_box: false, time_left: true });
+    await is('the speed chosen before comes back', () => v.playbackRate === 1.5);
+    await is('the picture fills the window', () => getComputedStyle(v).objectFit === 'cover');
+    await is('the subtitles follow', () => {
+      const x = document.querySelector('lys-player').shadowRoot.querySelector('.subtitles');
+      return x.classList.contains('bare') && x.style.getPropertyValue('--size') === '1.5';
+    });
+    await is('so does the time', () => document.querySelector('lys-player').shadowRoot.querySelector('.time').textContent.includes('−'));
+    await p.evaluate(() => { v.pause(); v.currentTime = 0; });
+    await p.locator('lys-player button[title="Forward 30 seconds"]').click();
+    await is('and the button that skips', () => v.currentTime > 10);
+    const line = name => p.locator('lys-player .menu button', { hasText: name });
+    await p.keyboard.press('s');
+    await line('Skip length').click();
+    await line('15 s').click();
+    await is('a choice is given to Lys', () => told.at(-1) === 'nav-look{"jump":15}');
+    await is('and goes back to the first menu', () => document.querySelector('lys-player').shadowRoot.activeElement.textContent === 'Skip length15 s');
+    await line('Background behind subtitles').click();
+    await is('a switch stays in its menu', () => told.at(-1) === 'nav-look{"words_box":true}' && document.querySelector('lys-player').shadowRoot.activeElement.getAttribute('aria-checked') === 'true');
+    await line('Loop').click();
+    await is('the video loops', () => v.loop);
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('<');
+    await is('a kept speed is given to Lys', () => v.playbackRate === 1.25 && told.at(-1) === 'nav-look{"speed":1.25}');
+    await p.look({ jump: 'x', picture: 'none', words_size: 100 });
+    await is('what makes no sense is left out', () => getComputedStyle(v).objectFit === 'cover' && document.querySelector('lys-player').shadowRoot.querySelector('.subtitles').style.getPropertyValue('--size') === '1');
+    const seek = await p.locator('lys-player .seek').boundingBox();
+    await p.mouse.move(seek.x + seek.width / 2, seek.y + seek.height / 2);
+    await is('the time shows under the mouse', () => /^0:\d\d$/.test(document.querySelector('lys-player').shadowRoot.querySelector('.at:not([hidden])')?.textContent));
+    await p.keyboard.press('Escape');
+    await is('the video is as before', () => !document.querySelector('lys-player') && getComputedStyle(v).objectFit === 'contain' && !v.hasAttribute('data-lys-fills'));
+  },
+  async settingsFrame(p, is) {
+    await p.press();
+    await is('Lys is asked by a frame', () => told.includes('nav-look'));
+    await p.look({ jump: 5 });
+    const inside = check => p.frames()[1].waitForFunction(check, null, { timeout: 5000 }).then(() => true, () => false);
+    await is('which gets the answer', String(await inside(() => document.querySelector('lys-player')?.shadowRoot.querySelector('button[title="Back 5 seconds"]'))));
+    await p.frames()[1].locator('lys-player .time').click();
+    await is('and gives the changes', () => told.at(-1) === 'nav-look{"time_left":true}');
+  },
   // Its answers take longer than a picture lasts, which says nothing of how many pictures it can draw.
   async fastCard(p, is, gpu) {
     if (!gpu) return;
@@ -501,6 +547,7 @@ const tests = {
     const say = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', `${name}: ${what}`); if (!ok) failed++; };
     p.on('pageerror', e => say(false, e.message));
     p.replace = on => p.evaluate(on => { dispatchEvent(new CustomEvent('lys-player-replace', { detail: on })); }, on);
+    p.look = look => p.evaluate(look => { dispatchEvent(new CustomEvent('lys-player-look', { detail: look })); }, look);
     // The answer of Lys to the last question.
     p.anime = mode => p.evaluate(([mode, graph]) => {
       dispatchEvent(new CustomEvent('lys-player-anime', { detail: { mode, graph } }));

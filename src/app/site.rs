@@ -94,6 +94,12 @@ fn replace_player(o: &Tab, on: bool) {
     }
 }
 
+fn send_player_look(o: &Tab, look: &PlayerLook) {
+    if let (Some(p), Ok(look)) = (o.page(), serde_json::to_string(look)) {
+        p.run_script(&format!("dispatchEvent(new CustomEvent('lys-player-look',{{detail:{look}}}))"));
+    }
+}
+
 impl App {
     pub(super) fn connection(&self, o: &Tab) -> Connection {
         if o.url.starts_with("https:") {
@@ -226,6 +232,24 @@ impl App {
         let detail = format!("{{mode:'{mode}',graph:{}}}", graph.unwrap_or("null"));
         if let Some(p) = self.index_of(id).and_then(|i| self.tabs[i].page()) {
             p.run_script(&format!("dispatchEvent(new CustomEvent('lys-player-anime',{{detail:{detail}}}))"));
+        }
+    }
+    /// Sends the settings of the player to a page, or to every page once the user changes them in one.
+    pub(super) fn player_look_asked(&mut self, id: u64, change: Option<serde_json::Value>) {
+        let saved = &mut self.data.settings.player_look;
+        if let Some(new) = change.and_then(|c| saved.with(&c)).filter(|new| new != saved) {
+            *saved = new;
+            (self.data.dirty, self.data.changed.settings) = (true, true);
+            self.apply_player_look();
+        }
+        // Lys may not know of the video of this one.
+        if let Some(i) = self.index_of(id) {
+            send_player_look(&self.tabs[i], &self.data.settings.player_look);
+        }
+    }
+    pub(super) fn apply_player_look(&self) {
+        for o in self.tabs.iter().filter(|o| o.has_video) {
+            send_player_look(o, &self.data.settings.player_look);
         }
     }
     pub(super) fn answer_player(&mut self, answer: PlayerAnswer) {

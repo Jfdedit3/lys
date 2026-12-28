@@ -309,6 +309,8 @@ pub enum Event {
     PlayerWished(u64),
     /// The player wants the programs of a mode of Anime4K, or of the one chosen before for an empty name.
     AnimeAsked(u64, String),
+    /// The player wants the settings that all sites share, after a change when there is one.
+    PlayerLookAsked(u64, Option<serde_json::Value>),
     InputStarted(u64),
     /// Memory and processor time of each process.
     Measured(Vec<crate::usage::Process>),
@@ -530,6 +532,7 @@ impl Event {
             | Event::VideoSeen(id, _)
             | Event::PlayerWished(id)
             | Event::AnimeAsked(id, _)
+            | Event::PlayerLookAsked(id, _)
             | Event::DownloadAsked(id, _)
             | Event::DownloadRefused(id)
             | Event::DownloadStarted(id, _)
@@ -1668,6 +1671,7 @@ impl App {
             }
             Event::PlayerWished(id) => self.player_wished(id),
             Event::AnimeAsked(id, mode) => self.anime_asked(id, &mode),
+            Event::PlayerLookAsked(id, change) => self.player_look_asked(id, change),
             Event::LoginFocused(id) => self.login_focused(id),
             Event::LoginSent(id, user, password) => self.login_sent(id, user, password),
             Event::SignedIn(id) => self.signed_in(id),

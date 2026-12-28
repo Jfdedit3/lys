@@ -43,6 +43,24 @@ function playerSites(){
   return box;
 }
 
+/* What the menu of the player also changes, for every site */
+function playerLook(){
+  const look=S.player_look,usual=D.defaults.player_look;
+  const line=(key,hint,options)=>{
+    const change=x=>send('player_look',{[key]:look[key]=x});
+    const control=options?el('select',{onchange:e=>change(options[e.target.selectedIndex][0])},options.map(([x,t])=>{const o=el('option',null,t);o.selected=look[key]===x;return o}))
+      :el('input',{type:'checkbox',class:'switch',role:'switch',checked:look[key],onchange:e=>change(e.target.checked)});
+    return resets(row(T['player_'+key],hint,control),()=>look[key]===usual[key],()=>change(usual[key]));
+  };
+  return [
+    line('jump',T.player_jump_hint,[5,10,15,30].map(x=>[x,unit(x,'second')])),
+    line('keep_speed',T.player_keep_speed_hint),
+    line('picture',T.player_picture_hint,['fit','crop','stretch'].map(x=>[x,T['player_picture_'+x]])),
+    line('words_size',T.player_words_hint,[75,100,125,150,200].map(x=>[x,x+' %'])),
+    line('words_box',T.player_words_hint),
+    line('time_left')];
+}
+
 function lightSites(){
   const box=el('div');
   const back=h=>{S.light_sites=S.light_sites.filter(x=>x!==h);send('darken_site',h)};
@@ -636,6 +654,7 @@ const sections={
       setting('auto_float',row(T.auto_float,T.auto_float_hint,toggle('auto_float'))),
       setting('block_autoplay',row(T.block_autoplay,T.block_autoplay_hint,toggle('block_autoplay'))),
       setting('local_toolbar',row(T.local_toolbar,T.local_toolbar_hint,toggle('local_toolbar')))),
+    group(T.video_player,...playerLook()),
     group(null,translationRows()),
     group(null,spellingRows()),
     group(null,zoomRows()),

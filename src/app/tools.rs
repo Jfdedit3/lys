@@ -91,7 +91,7 @@ try{await v.requestPictureInPicture();return 'ok'}catch{return 'none'}
 
 /// The player, with its texts. With `offer`, a button shows over the videos that play.
 pub(super) fn player_script(offer: bool) -> String {
-    const NAMES: [&str; 34] = [
+    const NAMES: [&str; 43] = [
         "player_anime",
         "player_anime_off",
         "player_anime_fast",
@@ -114,8 +114,17 @@ pub(super) fn player_script(offer: bool) -> String {
         "player_toggle",
         "player_back",
         "player_forward",
-        "player_slower",
-        "player_faster",
+        "player_settings",
+        "player_jump",
+        "player_keep_speed",
+        "player_loop",
+        "player_picture",
+        "player_picture_fit",
+        "player_picture_crop",
+        "player_picture_stretch",
+        "player_words_size",
+        "player_words_box",
+        "player_time_left",
         "player_next_video",
         "player_position",
         "player_volume",
