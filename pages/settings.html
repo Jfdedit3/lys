@@ -727,7 +727,7 @@ function draw(){
 search.oninput=draw;
 receivers.theme=t=>{D.dark=t.dark;applyTheme(t)};
 receivers.space_folder=v=>{E.download_folder=v;spacePath.textContent=v||T.space_same;spaceFolderRow?.refresh()};
-receivers.locked=v=>{E.locked=v.on;if(!v.hello)toast(T.space_lock_none);if(view==='spaces')draw()};
+receivers.locked=v=>{E.locked=v.on;if(!v.hello)toast(T.space_lock_none);if(view==='spaces'||search.value)draw()};
 receivers.engine_busy=()=>toast(T.engine_busy,null,7000);
 receivers.folder=v=>{folder.textContent=D.folder=v;folderRow?.refresh()};
 receivers.permissions=showPermissions;

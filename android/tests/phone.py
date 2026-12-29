@@ -520,8 +520,12 @@ def locks_a_space():
     shell("input text 1234; input keyevent KEYCODE_ENTER")
     time.sleep(2)
     gone("Perso est verrouillé")
-    tap("Onglets")
+    # The settings have a section with the same name.
+    x, y = max((middle(n) for n in nodes() if n.get("content-desc") == "Onglets"), key=lambda p: p[1])
+    shell(f"input tap {x} {y}")
+    time.sleep(1)
     wait(TEST_TAB)
+    picture("63_open")
     back()
     shell("locksettings clear --old 1234")
 
