@@ -308,7 +308,8 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         privacy?.remove()
-        privacy = if (app.rules.gpc) WebViewCompat.addDocumentStartJavaScript(v, NOT_FOR_SALE, setOf("*")) else null
+        val script = NAMES.replace("PORT", Core.port()) + if (app.rules.gpc) NOT_FOR_SALE else ""
+        privacy = WebViewCompat.addDocumentStartJavaScript(v, script, setOf("*"))
     }
 
     /** The scripts of the blocker follow settings that have changed. */
@@ -354,6 +355,7 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
     private fun fail(kind: String, address: String) {
         error = kind
         url = address
+        app.send("failed", "page" to number, "url" to address)
         app.refreshError()
     }
 
@@ -399,6 +401,7 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
             if (address == "about:blank" || isReload && address == url) return
             url = address
             app.send("address", "page" to number, "url" to address)
+            if (error != null) return app.send("failed", "page" to number, "url" to address)
             view.title?.takeIf { it.isNotEmpty() && !address.endsWith(it) }?.let {
                 app.send("title", "page" to number, "title" to it)
             }
@@ -481,6 +484,13 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         /** An address that nothing can have, for the pages of Lys. */
         const val HOME = "https://lys.invalid/"
         const val PRIVATE = "private"
+
+        /** The engine does not tell the name that a page gives to a file that it has made. */
+        private const val NAMES =
+            "{const port=window.PORT,tell=a=>{if(a?.download&&/^blob:/.test(a.href))" +
+                "port?.postMessage('lys-name'+JSON.stringify([a.href,a.download]))},click=HTMLElement.prototype.click;" +
+                "HTMLElement.prototype.click=function(){if(!this.isConnected)tell(this);return click.call(this)};" +
+                "addEventListener('click',e=>tell(e.target.closest?.('a')),true)}"
         private const val NOT_FOR_SALE =
             "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl'," +
                 "{get:()=>true,configurable:true,enumerable:true})}catch{}"

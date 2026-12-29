@@ -20,6 +20,10 @@ app = sys.argv[3] if len(sys.argv) > 3 else "fr.lys.browser"
 pictures.mkdir(parents=True, exist_ok=True)
 failed = []
 
+# In the list of the tabs, a line says all that it holds.
+TEST_TAB = re.compile("^Page de test Fermer")
+FOLDER = re.compile("^Projet")
+
 
 class Server(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a):
@@ -132,7 +136,7 @@ def step(f):
         print("  seen:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")])
         picture(f"failed_{f.__name__}")
         for _ in range(3):
-            if find("Menu") is not None:
+            if find("Menu") is not None and find("Nouvel espace") is None:
                 break
             back()
 
@@ -224,11 +228,12 @@ def downloads():
     tap("fichier")
     time.sleep(3)
     tap("blob")
+    picture("08_blob")
     time.sleep(3)
     tap("Menu")
     tap("Téléchargements")
-    wait("file.zip")
-    wait("fait.txt")
+    wait(re.compile(r"^file.*\.zip"))
+    wait(re.compile("^fait"))
     picture("08_downloads")
     back()
     wait("Bonjour Lys")
@@ -244,9 +249,9 @@ def opens_a_new_tab():
 
 def lists_the_tabs():
     tap("Onglets")
-    wait("Page de test")
+    wait(TEST_TAB)
     picture("10_tabs")
-    hold("Page de test")
+    hold(TEST_TAB)
     wait("Renommer")
     picture("11_tab_menu")
     tap("Nouveau dossier")
@@ -254,16 +259,16 @@ def lists_the_tabs():
     picture("12_folder")
     shell("input text Projet")
     shell("input keyevent KEYCODE_ENTER")
-    wait("Projet")
+    wait(FOLDER)
     tap("Nouvel espace")
     time.sleep(1)
     shell("input text Travail")
     shell("input keyevent KEYCODE_ENTER")
-    wait("Travail")
+    wait(re.compile("^Travail"))
     picture("13_space")
     tap("Perso")
-    wait("Projet")
-    tap("Page de test")
+    wait(FOLDER)
+    tap(TEST_TAB)
     wait("Bonjour Lys")
 
 
@@ -312,6 +317,12 @@ def explains_errors():
     tap("Nouvel onglet")
     go("nothing.lys.test")
     wait("Cette adresse n'existe pas", 40)
+    tap("Menu")
+    tap("Historique")
+    time.sleep(1.5)
+    gone(re.compile("nothing.lys.test|non disponible"))
+    back()
+    wait("Cette adresse n'existe pas")
     picture("20_error")
 
 
@@ -322,11 +333,11 @@ def comes_back():
     start()
     time.sleep(3)
     tap("Onglets", 40)
-    wait("Projet")
-    wait("Page de test")
+    wait(FOLDER)
+    wait(TEST_TAB)
     gone(re.compile("secret"))
     picture("21_back")
-    tap("Page de test")
+    tap(TEST_TAB)
     wait("Bonjour Lys")
 
 

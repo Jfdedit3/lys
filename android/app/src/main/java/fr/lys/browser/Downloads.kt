@@ -9,8 +9,10 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.webkit.URLUtil
 import java.util.UUID
+import org.json.JSONArray
 
 /** Files that sites give. Android downloads them, even when Lys is closed. */
 class Downloads(private val app: MainActivity) {
@@ -20,6 +22,9 @@ class Downloads(private val app: MainActivity) {
 
     /** Files made by a page, which it sends by itself: what Lys asked for, and their name. */
     private val made = HashMap<String, String>()
+
+    /** What pages call the files that they are about to give. */
+    private val names = HashMap<String, String>()
 
     /** Far from the numbers of Android. */
     private var nextMade = 2_000_000_000
@@ -34,7 +39,8 @@ class Downloads(private val app: MainActivity) {
     }
 
     fun start(page: Page?, url: String, agent: String?, disposition: String?, kind: String?) {
-        val name = URLUtil.guessFileName(url, disposition, kind)
+        Log.i("Lys", "download ${url.take(30)} $kind")
+        val name = names.remove(url) ?: URLUtil.guessFileName(url, disposition, kind)
         if (url.startsWith("data:")) return saveData(url, name)
         if (url.startsWith("blob:")) return ask(page, url, name)
         if (!URLUtil.isNetworkUrl(url)) return
@@ -103,12 +109,21 @@ class Downloads(private val app: MainActivity) {
         val quoted = org.json.JSONObject.quote(url)
         page?.view?.evaluateJavascript(
             "(async()=>{const b=await(await fetch($quoted)).blob(),r=new FileReader;" +
-                "r.onload=()=>window['$port'].postMessage('$key'+r.result);r.readAsDataURL(b)})()",
+                "r.onload=()=>window['$port'].postMessage('$key'+r.result);r.readAsDataURL(b)})().catch(e=>console.error(e))",
             null,
         )
     }
 
     fun receive(@Suppress("UNUSED_PARAMETER") page: Page, text: String) {
+        Log.i("Lys", "message ${text.take(60)}")
+        if (text.startsWith("lys-name")) {
+            val said = JSONArray(text.removePrefix("lys-name"))
+            // It becomes a file, which must not choose its folder.
+            val name = said.getString(1).replace(Regex("[\\p{Cntrl}\\\\/:*?\"<>|]"), "_").trim(' ', '.').take(120)
+            if (names.size > 20) names.clear()
+            if (name.isNotEmpty()) names[said.getString(0)] = name
+            return
+        }
         if (text.length < KEY) return
         val name = made.remove(text.take(KEY)) ?: return
         saveData(text.drop(KEY), name)

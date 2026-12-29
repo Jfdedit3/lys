@@ -68,6 +68,19 @@ pub fn receive(v: &Value) {
                 a.system_dark = desktop::prefers_dark();
                 a.refresh_theme();
             }
+            // A page that did not open is not a visit.
+            "failed" => {
+                let url = text("url");
+                if let Some(x) = a.page(v["page"].as_i64().unwrap_or(0) as Page) {
+                    x.saved.title.clear();
+                }
+                a.history.retain_mut(|x| {
+                    let is_it = x.url == url;
+                    x.count -= (is_it && x.count > 1) as u32;
+                    !is_it || x.count > 1 || !x.title.is_empty()
+                });
+                a.side_changed();
+            }
             "later" => {
                 if let Some(id) = a.active_tab().map(|x| x.saved.id) {
                     a.side_message("later", &json!(id));
