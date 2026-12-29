@@ -13,6 +13,8 @@ thread_local! {
     static CHANGED: Cell<bool> = const { Cell::new(false) };
     static TYPED: RefCell<String> = RefCell::default();
     static WORDS: RefCell<String> = RefCell::default();
+    /// Tabs in the order they were seen, the last one at the end.
+    static SEEN: RefCell<Vec<u64>> = RefCell::default();
 }
 fn change() {
     CHANGED.set(true);
@@ -90,6 +92,15 @@ pub fn receive(v: &Value) {
                 let url = a.active_tab().map(|x| x.saved.url.clone()).unwrap_or_default();
                 a.reading.retain(|x| x.url != url);
                 a.reading_changed();
+            }
+            // Closes the tab, and goes back to the one that was there before it.
+            "leave" => {
+                let (id, here) = (a.active, a.visible());
+                let before = |s: &Vec<u64>| s.iter().rev().find(|x| **x != id && here.contains(x)).copied();
+                if let Some(last) = SEEN.with_borrow(before) {
+                    a.show(last);
+                }
+                a.close(id);
             }
             // The system needs memory.
             "narrow" => a.rest(1),
@@ -217,6 +228,7 @@ impl App {
     // The same names as on Linux
     pub(super) fn open_window(&mut self) {
         self.parts = Some(Parts { finding: false, count: String::new() });
+        SEEN.take();
         self.clear_old();
         self.label_parts();
         engine::follow(&self.session.settings);
@@ -313,6 +325,11 @@ impl App {
         order(json!({ "do": "copy", "text": text }));
     }
     pub(super) fn lay_out_pages(&mut self) {
+        let id = self.active;
+        SEEN.with_borrow_mut(|s| {
+            s.retain(|x| *x != id);
+            s.push(id);
+        });
         self.rest(MAX_LIVE);
     }
     pub(super) fn come_forward(&self) {}

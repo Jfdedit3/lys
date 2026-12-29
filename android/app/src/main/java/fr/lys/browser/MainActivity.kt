@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             !state.isNull("find") -> command("find_close")
             page?.canGoBack == true -> page.back()
             // What a site has opened, and the pages of Lys except the first one.
-            page != null && (page.number >= FIRST_OF_SITES || page.own !in listOf(null, "home")) -> command("close")
+            page != null && (page.number >= FIRST_OF_SITES || page.own !in listOf(null, "home")) -> send("leave")
             else -> moveTaskToBack(true)
         }
     }

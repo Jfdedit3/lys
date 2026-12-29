@@ -320,7 +320,7 @@ def explains_errors():
     tap("Menu")
     tap("Historique")
     time.sleep(1.5)
-    gone(re.compile("nothing.lys.test|non disponible"))
+    gone(re.compile("^(nothing.lys.test|.*non disponible)"))
     back()
     wait("Cette adresse n'existe pas")
     picture("20_error")
@@ -329,6 +329,9 @@ def explains_errors():
 def comes_back():
     shell("input keyevent KEYCODE_HOME")
     time.sleep(2)
+    shell("input swipe 540 1900 540 500 300")
+    time.sleep(2)
+    picture("23_icon")
     shell(f"am force-stop {app}")
     start()
     time.sleep(3)

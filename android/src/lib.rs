@@ -250,6 +250,11 @@ mod tests {
         let v = say(json!({ "is": "outside", "url": "https://b.fr/" }));
         assert_eq!(named(&v, "create")[0]["private"], false);
 
+        // The settings give their place back to the tab that was there.
+        say(json!({ "is": "command", "name": "settings" }));
+        let v = say(json!({ "is": "leave" }));
+        assert_eq!(state(&v)["address"], "https://b.fr/");
+
         let html = bridge::write("history").unwrap();
         assert!(
             html.contains("lysPost.post") && html.contains("sur ce téléphone") && !html.contains("Langue de Windows")

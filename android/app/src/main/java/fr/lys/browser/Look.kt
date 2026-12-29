@@ -219,6 +219,7 @@ class Look(private val app: MainActivity) {
         // What the window needs before it has colors and insets.
         app.window.decorView
         app.window.setDecorFitsSystemWindows(false)
+        app.window.isNavigationBarContrastEnforced = false
         root.setOnApplyWindowInsetsListener { _, insets ->
             val kinds = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
             val edges = insets.getInsets(kinds)

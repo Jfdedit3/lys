@@ -8,7 +8,8 @@
     "other_app": "Ouvrir ce lien dans une autre application ?",
     "site_sign_in": "{0} demande un nom et un mot de passe",
     "user_name": "Nom d'utilisateur",
-    "password": "Mot de passe"
+    "password": "Mot de passe",
+    "home_page_hint": "Ouverte au démarrage si tu ne retrouves pas tes onglets. Vide, c'est la page de Lys."
   },
   "en": {
     "private_tab": "New private tab",
@@ -19,7 +20,8 @@
     "other_app": "Open this link in another app?",
     "site_sign_in": "{0} asks for a name and a password",
     "user_name": "User name",
-    "password": "Password"
+    "password": "Password",
+    "home_page_hint": "Opened at startup if you do not bring your tabs back. When empty, it is the page of Lys."
   },
   "es": {
     "private_tab": "Nueva pestaña privada",
@@ -30,7 +32,8 @@
     "other_app": "¿Abrir este enlace en otra aplicación?",
     "site_sign_in": "{0} pide un nombre y una contraseña",
     "user_name": "Nombre de usuario",
-    "password": "Contraseña"
+    "password": "Contraseña",
+    "home_page_hint": "Se abre al inicio si no recuperas tus pestañas. Vacía, es la página de Lys."
   },
   "de": {
     "private_tab": "Neuer privater Tab",
@@ -41,7 +44,8 @@
     "other_app": "Diesen Link in einer anderen App öffnen?",
     "site_sign_in": "{0} verlangt einen Namen und ein Passwort",
     "user_name": "Benutzername",
-    "password": "Passwort"
+    "password": "Passwort",
+    "home_page_hint": "Wird beim Start geöffnet, wenn deine Tabs nicht wiederkommen. Leer ist es die Seite von Lys."
   },
   "it": {
     "private_tab": "Nuova scheda privata",
@@ -52,7 +56,8 @@
     "other_app": "Aprire questo link in un'altra app?",
     "site_sign_in": "{0} chiede un nome e una password",
     "user_name": "Nome utente",
-    "password": "Password"
+    "password": "Password",
+    "home_page_hint": "Si apre all'avvio se non ritrovi le tue schede. Vuota, è la pagina di Lys."
   },
   "pt": {
     "private_tab": "Nova aba privada",
@@ -63,7 +68,8 @@
     "other_app": "Abrir este link em outro aplicativo?",
     "site_sign_in": "{0} pede um nome e uma senha",
     "user_name": "Nome de usuário",
-    "password": "Senha"
+    "password": "Senha",
+    "home_page_hint": "Abre ao iniciar se você não recuperar suas abas. Vazia, é a página do Lys."
   },
   "pl": {
     "private_tab": "Nowa karta prywatna",
@@ -74,7 +80,8 @@
     "other_app": "Otworzyć ten link w innej aplikacji?",
     "site_sign_in": "{0} prosi o nazwę i hasło",
     "user_name": "Nazwa użytkownika",
-    "password": "Hasło"
+    "password": "Hasło",
+    "home_page_hint": "Otwierana przy uruchomieniu, jeśli karty nie są przywracane. Pusta oznacza stronę Lys."
   },
   "ru": {
     "private_tab": "Новая приватная вкладка",
@@ -85,7 +92,8 @@
     "other_app": "Открыть эту ссылку в другом приложении?",
     "site_sign_in": "{0} запрашивает имя и пароль",
     "user_name": "Имя пользователя",
-    "password": "Пароль"
+    "password": "Пароль",
+    "home_page_hint": "Открывается при запуске, если вкладки не восстанавливаются. Если пусто, это страница Lys."
   },
   "tr": {
     "private_tab": "Yeni gizli sekme",
@@ -96,7 +104,8 @@
     "other_app": "Bu bağlantı başka bir uygulamada açılsın mı?",
     "site_sign_in": "{0} bir ad ve parola istiyor",
     "user_name": "Kullanıcı adı",
-    "password": "Parola"
+    "password": "Parola",
+    "home_page_hint": "Sekmeleriniz geri gelmiyorsa başlangıçta açılır. Boşsa Lys'in sayfasıdır."
   },
   "ja": {
     "private_tab": "新しいプライベートタブ",
@@ -107,7 +116,8 @@
     "other_app": "このリンクを別のアプリで開きますか？",
     "site_sign_in": "{0} が名前とパスワードを求めています",
     "user_name": "ユーザー名",
-    "password": "パスワード"
+    "password": "パスワード",
+    "home_page_hint": "タブを復元しない場合に起動時に開きます。空の場合は Lys のページです。"
   },
   "ko": {
     "private_tab": "새 비공개 탭",
@@ -118,7 +128,8 @@
     "other_app": "이 링크를 다른 앱에서 열까요?",
     "site_sign_in": "{0}에서 이름과 비밀번호를 요청합니다",
     "user_name": "사용자 이름",
-    "password": "비밀번호"
+    "password": "비밀번호",
+    "home_page_hint": "탭을 복원하지 않으면 시작할 때 열립니다. 비워 두면 Lys 페이지입니다."
   },
   "zh": {
     "private_tab": "新建隐私标签页",
@@ -129,7 +140,8 @@
     "other_app": "要在其他应用中打开此链接吗？",
     "site_sign_in": "{0} 要求输入用户名和密码",
     "user_name": "用户名",
-    "password": "密码"
+    "password": "密码",
+    "home_page_hint": "不恢复标签页时，启动时打开此页面。留空则为 Lys 的页面。"
   },
   "ar": {
     "private_tab": "علامة تبويب خاصة جديدة",
@@ -140,6 +152,7 @@
     "other_app": "هل تريد فتح هذا الرابط في تطبيق آخر؟",
     "site_sign_in": "يطلب {0} اسمًا وكلمة مرور",
     "user_name": "اسم المستخدم",
-    "password": "كلمة المرور"
+    "password": "كلمة المرور",
+    "home_page_hint": "تُفتح عند بدء التشغيل إذا لم تستعد علامات تبويبك. إذا كانت فارغة فهي صفحة Lys."
   }
 }

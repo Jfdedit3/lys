@@ -4,7 +4,7 @@
 <p><a href="b.html" target="_blank">nouvelle fenêtre</a></p>
 <p><a href="file.zip" download>fichier</a></p>
 <p><button onclick="navigator.geolocation.getCurrentPosition(()=>say('position donnée'),e=>say('position refusée '+e.code))">position</button>
-<button onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['abc'],{type:'text/plain'}));a.download='fait.txt';a.click()">blob</button>
+<button onclick="const a=document.createElement('a');a.href=window.URL.createObjectURL(new Blob(['abc'],{type:'text/plain'}));a.download='fait.txt';a.click()">blob</button>
 <button onclick="location='lys://settings/'">piège</button>
 <button onclick="location='https://lys.invalid/'">piège 2</button></p>
 <ul id="o"></ul>
