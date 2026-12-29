@@ -138,11 +138,15 @@ impl App {
             }
             "home" => {
                 add(json!({ "homeSites": self.home_sites(), "logo": logo() }));
+                #[cfg(phone)]
+                add(self.home_look());
                 include_str!("../../pages/home.html")
             }
             "favorites" | "reading" | "history" | "downloads" => include_str!("../../../pages/lists.html"),
             "settings" => {
                 add(self.settings_data());
+                #[cfg(phone)]
+                add(self.phone_settings());
                 include_str!("../../../pages/settings.html")
             }
             "legal" => {
@@ -365,6 +369,10 @@ impl App {
             return;
         }
         let Some(id) = self.page(page).map(|x| x.saved.id) else { return };
+        #[cfg(phone)]
+        if self.phone_message(id, name, key, v) {
+            return;
+        }
         let text = v.as_str().unwrap_or("");
         match (key, name) {
             ("open_folder", _) => desktop::open_folder(&engine::downloads_folder()),

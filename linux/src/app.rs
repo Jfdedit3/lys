@@ -11,6 +11,10 @@ mod window;
 #[cfg(phone)]
 #[path = "../../android/src/window.rs"]
 pub mod window;
+// What only Android has taken from Windows so far.
+#[cfg(phone)]
+#[path = "../../android/src/site.rs"]
+pub mod site;
 
 use crate::engine::kit::*;
 use crate::{
@@ -635,7 +639,8 @@ impl App {
     fn wake(&mut self, id: u64) {
         let Some(x) = self.tabs.iter_mut().find(|x| x.saved.id == id && x.view.is_none()) else { return };
         let Some(p) = &self.parts else { return };
-        let Some(v) = engine::create_page(id, &real_url(&x.saved.url), x.private) else { return };
+        let space = self.session.spaces.get(x.saved.space);
+        let Some(v) = engine::create_page(id, &real_url(&x.saved.url), x.private, space) else { return };
         v.set_visible(0);
         p.hold(&v);
         x.view = Some(v);

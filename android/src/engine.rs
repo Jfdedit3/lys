@@ -197,8 +197,13 @@ pub struct Progress {
     pub total: i64,
 }
 
+enum Item {
+    Shared(Event),
+    /// What only Android has.
+    Own(Value),
+}
 thread_local! {
-    static EVENTS: RefCell<VecDeque<Event>> = RefCell::default();
+    static EVENTS: RefCell<VecDeque<Item>> = RefCell::default();
     static ORDERS: RefCell<Vec<Value>> = RefCell::default();
     static URLS: RefCell<HashMap<Page, String>> = RefCell::default();
     /// Addresses that another app asked for before the window was open.
@@ -208,7 +213,10 @@ pub fn order(o: Value) {
     ORDERS.with_borrow_mut(|v| v.push(o));
 }
 pub fn post(event: Event) {
-    EVENTS.with_borrow_mut(|v| v.push_back(event));
+    EVENTS.with_borrow_mut(|v| v.push_back(Item::Shared(event)));
+}
+pub fn post_own(v: Value) {
+    EVENTS.with_borrow_mut(|q| q.push_back(Item::Own(v)));
 }
 /// The app sends these names back once the time has passed.
 pub fn post_later(event: Event, delay: Duration) {
@@ -223,7 +231,10 @@ pub fn post_later(event: Event, delay: Duration) {
 /// Handles all that waits, and gives the orders that come out of it.
 pub fn run() -> String {
     while let Some(e) = EVENTS.with_borrow_mut(VecDeque::pop_front) {
-        app::handle(e);
+        match e {
+            Item::Shared(e) => app::handle(e),
+            Item::Own(v) => app::window::receive(&v),
+        }
     }
     if let Some(state) = app::window::changed() {
         order(json!({ "do": "state", "state": state }));
@@ -248,8 +259,6 @@ fn command(name: &str) -> Option<Command> {
         "find_next" => Command::FindStep(true),
         "find_back" => Command::FindStep(false),
         "find_close" => Command::CloseFind,
-        "yes" => Command::Answer(true),
-        "no" => Command::Answer(false),
         "next_space" => Command::NextSpace(true),
         "settings" => Command::Page("settings"),
         "favorites" => Command::Page("favorites"),
@@ -269,10 +278,17 @@ pub fn receive(v: &Value) {
         "address" => {
             let url = text("url");
             URLS.with_borrow_mut(|u| u.insert(page, url.clone()));
-            Event::Address(page, url)
+            post(Event::Address(page, url));
+            return post_own(json!({ "is": "moved", "page": page }));
         }
         "title" => Event::Title(page, text("title")),
-        "loading" => Event::Loading(page, on("loading"), on("back"), on("forward")),
+        "loading" => {
+            post(Event::Loading(page, on("loading"), on("back"), on("forward")));
+            if !on("loading") {
+                post_own(json!({ "is": "loaded", "page": page }));
+            }
+            return;
+        }
         "blocked" => {
             (1..number("count").clamp(1, 1000)).for_each(|_| post(Event::Blocked(page)));
             Event::Blocked(page)
@@ -281,15 +297,14 @@ pub fn receive(v: &Value) {
         "closed" => Event::Closed(page),
         "crashed" => Event::Crashed(page),
         "open" => Event::Open(text("url"), on("behind")),
+        "said" if page == app::site::TRANSLATOR => {
+            return post_own(json!({ "is": "translator", "text": text("text") }));
+        }
         "said" => return bridge::receive(page, &text("name"), &text("text")),
         "command" => match command(&text("name")) {
             Some(c) => Event::Command(c),
             None => return,
         },
-        "typed" => {
-            app::window::set_typed(text("text"));
-            Event::AddressTyped
-        }
         "find" => {
             app::window::set_words(text("text"));
             Event::FindTyped
@@ -302,7 +317,10 @@ pub fn receive(v: &Value) {
             if known.is_empty() || known.len() < names.len() {
                 return answer.give(false);
             }
-            Event::Asks(page, text("origin"), known, answer)
+            match app::site::answer_now(&text("origin"), &known, answer) {
+                Some(answer) => Event::Asks(page, text("origin"), known, answer),
+                None => return,
+            }
         }
         "menu" => match text("name").as_str() {
             "open" => Event::Menu(Command::OpenLink, text("about")),
@@ -320,14 +338,16 @@ pub fn receive(v: &Value) {
         "side" => Event::Side,
         "lists" => Event::Lists,
         "save" => Event::Save,
-        // What only Android has.
-        _ => return app::window::receive(v),
+        _ => return post_own(v.clone()),
     });
 }
 
 /// Filters requests on the threads of the network, and prepares pages on the one of the interface.
 static BLOCKER: LazyLock<Mutex<Blocker>> = LazyLock::new(Mutex::default);
 static CLEAN_LINKS: AtomicBool = AtomicBool::new(false);
+static HTTPS_ONLY: AtomicBool = AtomicBool::new(false);
+/// Sites that the user opens without encryption, until Lys closes.
+static INSECURE: Mutex<Vec<String>> = Mutex::new(vec![]);
 static ENGINE: Mutex<Option<SearchEngine>> = Mutex::new(None);
 static VERSION: OnceLock<String> = OnceLock::new();
 pub fn blocker() -> MutexGuard<'static, Blocker> {
@@ -349,7 +369,12 @@ pub fn version() -> &'static str {
 }
 pub fn follow(s: &store::Settings) {
     CLEAN_LINKS.store(s.clean_links, Ordering::Relaxed);
-    order(json!({ "do": "follow", "gpc": s.gpc, "force_dark": s.force_dark }));
+    HTTPS_ONLY.store(s.https_only, Ordering::Relaxed);
+    // The blocker refuses the trackers themselves.
+    let cookies = s.other_cookies == "allow" || s.other_cookies == "trackers" && s.blocker;
+    order(json!({
+        "do": "follow", "gpc": s.gpc, "float": s.auto_float, "cookies": cookies, "script": app::site::scripts(s),
+    }));
     blocker().follow(s);
 }
 /// The search engine that gives suggestions, or none when the user does not want any.
@@ -368,8 +393,19 @@ pub fn prepare_lists(s: &store::Settings) {
         });
     }
 }
+/// The address that takes the place of this one: without what follows people, and with encryption.
 pub fn clean(url: &str) -> Option<String> {
-    CLEAN_LINKS.load(Ordering::Relaxed).then(|| links::without_trackers(url)).flatten()
+    let clean = CLEAN_LINKS.load(Ordering::Relaxed).then(|| links::without_trackers(url)).flatten();
+    let now = clean.as_deref().unwrap_or(url);
+    let is_known = || INSECURE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|h| h == store::host(url));
+    let rest = now.strip_prefix("http://").filter(|_| HTTPS_ONLY.load(Ordering::Relaxed) && !store::is_local(url));
+    match rest.filter(|_| !is_known()) {
+        Some(rest) => Some(format!("https://{rest}")),
+        None => clean,
+    }
+}
+pub fn allow_insecure(url: &str) {
+    INSECURE.lock().unwrap_or_else(|e| e.into_inner()).push(store::host(url).into());
 }
 /// Name of the port of the scripts of the blocker, which changes each time Lys starts.
 pub fn port() -> &'static str {
@@ -432,10 +468,13 @@ pub fn load(page: Page, url: &str) {
     }
 }
 /// The page of a tab.
-pub fn create_page(tab: u64, url: &str, private: bool) -> Option<BrowserView> {
+pub fn create_page(tab: u64, url: &str, private: bool, space: Option<&store::Space>) -> Option<BrowserView> {
     let page = i32::try_from(tab).unwrap_or(SIDE);
     URLS.with_borrow_mut(|u| u.insert(page, url.into()));
-    order(json!({ "do": "create", "page": page, "url": url, "own": bridge::name_of(url), "private": private }));
+    order(json!({
+        "do": "create", "page": page, "url": url, "own": bridge::name_of(url), "private": private,
+        "profile": app::site::profile_of(space),
+    }));
     post(Event::Created(tab, Browser(page)));
     Some(BrowserView(page))
 }

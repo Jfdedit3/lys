@@ -17,43 +17,40 @@ pub const SYSTEM: &str = "Android";
 pub const ABSENT: &[&str] = &[
     "account",
     "autofill",
-    "colors",
+    "awake_sites",
+    "battery_saver",
     "compact",
     "connection",
     "data_folder",
     "downloads",
     "extensions",
-    "fingerprint",
     "glance",
     "grain",
-    "home_background",
-    "https_only",
     "import",
-    "light_sites",
-    "locked",
+    "local_toolbar",
+    "memory_saver",
     "news",
-    "other_cookies",
     "own_favorites",
-    "pages",
-    "passwords",
     "pause",
-    "permissions",
     "profiles",
-    "separate",
+    "recent_order",
     "shortcuts",
     "show_favorites",
-    "show_file",
     "sidebar_right",
     "single_toolbar",
-    "sites",
+    "site_apps",
+    "sleep_minutes",
+    "small_window",
     "smartscreen",
     "space_folder",
-    "tabs",
+    "spelling",
+    "tab_previews",
     "tabs_top",
+    "task_manager",
     "text_size",
     "toolbar",
     "transparent",
-    "updates",
+    "unload_minutes",
 ];
 
 /// What the app says about the phone when it starts.
@@ -76,6 +73,19 @@ pub fn remember(env: &mut JNIEnv, class: JClass, v: &Value) {
     if let (Ok(vm), Ok(class)) = (env.get_java_vm(), env.new_global_ref(class)) {
         let _ = CORE.set((vm, class));
     }
+}
+/// Whether the phone has a lock on its screen.
+pub fn has_lock() -> bool {
+    ABOUT.lock().unwrap_or_else(|e| e.into_inner())["lock"].as_bool().unwrap_or(false)
+}
+/// Sends an event from another thread. The app gives it back on the one of the interface.
+pub fn tell(event: &Value) {
+    let Some((vm, class)) = CORE.get() else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let Ok(text) = env.new_string(event.to_string()) else { return };
+    let class: &JClass = class.as_obj().into();
+    let _ = env.call_static_method(class, "tell", "(Ljava/lang/String;)V", &[JValue::Object(&text)]);
+    let _ = env.exception_clear();
 }
 /// Downloads a file, without cookies. The app does it, with the certificates of the system.
 pub fn download(url: &str) -> Option<Vec<u8>> {
@@ -169,27 +179,33 @@ const DEVICES: &[(&str, &[(&str, &str)])] = &[
     ("tr", &[("bu bilgisayarda", "bu telefonda"), ("bu bilgisayara", "bu telefona")]),
     ("ar", &[("هذا الكمبيوتر", "هذا الهاتف")]),
 ];
+/// Code of the language of the texts.
+fn language() -> String {
+    let name = crate::i18n::t("_name");
+    crate::i18n::available().into_iter().find(|l| l.1 == name).map_or("en".into(), |l| l.0)
+}
+fn own() -> &'static HashMap<String, HashMap<String, String>> {
+    static OWN: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
+    OWN.get_or_init(|| serde_json::from_str(include_str!("../strings.json")).unwrap_or_default())
+}
+/// A text that only Android has.
+pub fn own_text(name: &str) -> String {
+    own().get(&language()).and_then(|t| t.get(name)).cloned().unwrap_or_else(|| name.into())
+}
+fn in_words_of(code: &str, s: &str) -> String {
+    let words = DEVICES.iter().find(|d| d.0 == code).map_or(&[][..], |d| d.1);
+    let s = words.iter().fold(s.to_string(), |s, (from, to)| s.replace(from, to));
+    s.replace("Windows Hello", SYSTEM).replace("Windows", SYSTEM)
+}
+/// The same text, for a phone.
+pub fn own_words(s: &str) -> String {
+    in_words_of(&language(), s)
+}
 /// Makes the texts written for Windows right here, and adds those of Android.
 pub fn adapt(strings: &mut HashMap<String, String>) {
-    static OWN: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
-    let own = OWN.get_or_init(|| serde_json::from_str(include_str!("../strings.json")).unwrap_or_default());
-    let all = crate::i18n::available();
-    let name = strings.get("_name").cloned().unwrap_or_default();
-    let code = all.iter().find(|l| l.1 == name).map_or("en", |l| l.0.as_str());
-    let words = DEVICES.iter().find(|d| d.0 == code).map_or(&[][..], |d| d.1);
-    for s in strings.values_mut() {
-        for (from, to) in words {
-            if s.contains(from) {
-                *s = s.replace(from, to);
-            }
-        }
-    }
-    for name in ["about_text", "language_auto"] {
-        if let Some(s) = strings.get_mut(name) {
-            *s = s.replace("Windows", SYSTEM);
-        }
-    }
-    strings.extend(own.get(code).into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
+    let code = language();
+    strings.values_mut().for_each(|s| *s = in_words_of(&code, s));
+    strings.extend(own().get(&code).into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
 }
 
 #[cfg(test)]

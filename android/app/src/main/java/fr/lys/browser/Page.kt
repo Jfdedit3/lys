@@ -32,15 +32,16 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONArray
 
 /** What the settings say about every page. */
-class Rules(val gpc: Boolean, val forceDark: Boolean)
+class Rules(val gpc: Boolean, val float: Boolean, val cookies: Boolean, val script: String)
 
 /**
  * A tab, or a page of Lys such as the settings. The two never share a web view: only that of a page of Lys can talk with
  * Lys, and it opens nothing else.
  */
-class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolean) {
+class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolean, val profile: String) {
     var view: WebView? = null
         private set
 
@@ -66,7 +67,11 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
     private val blocked = AtomicInteger()
     private val scripts = LinkedHashMap<String, ScriptHandler>()
     private var privacy: ScriptHandler? = null
+    private var added = ""
     private var cleaned = "" to 0L
+
+    /** The address that the user asked for, when Lys tries the same with encryption. */
+    private var plain: String? = null
 
     val canGoBack get() = own == null && (view?.canGoBack() == true || from != null)
 
@@ -91,7 +96,9 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         load(address)
     }
 
-    private fun load(address: String) {
+    private fun load(asked: String) {
+        val address = Core.clean(asked) ?: asked
+        plain = asked.takeIf { it.startsWith("http://") && address.startsWith("https://") }
         url = address
         val extra = if (app.rules.gpc) mapOf("Sec-GPC" to "1") else emptyMap()
         view?.loadUrl(address, extra)
@@ -152,11 +159,17 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
     }
 
     fun reload(fresh: Boolean = false) {
+        val isInsecure = error == "insecure"
         error = null
         val name = own
         val v = view
         when {
             name != null -> open(url, name)
+            isInsecure -> {
+                val address = plain ?: url
+                Core.insecure(address)
+                load(address)
+            }
             v == null -> open(url, null)
             v.url.isNullOrEmpty() -> load(url)
             else -> {
@@ -174,9 +187,23 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         reload()
     }
 
-    fun zoom(by: Int) {
+    /** What the user chose for the site. */
+    fun settle(zoom: Int, isDark: Boolean) {
         val s = view?.settings ?: return
-        s.textZoom = if (by == 0) 100 else (s.textZoom + by * 10).coerceIn(50, 250)
+        if (own != null) return
+        s.textZoom = zoom
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, isDark)
+        }
+    }
+
+    /** Runs a script in the site, and gives its value back when it has a name. */
+    fun run(code: String, name: String?) {
+        if (own != null) return
+        view?.evaluateJavascript(code) { value ->
+            val text = JSONArray("[$value]").opt(0)
+            if (name != null) app.send("result", "page" to number, "name" to name, "value" to (text as? String).orEmpty())
+        }
     }
 
     fun tell(values: String) {
@@ -210,9 +237,17 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
                 val file = when {
                     request.url.host != Uri.parse(HOME).host -> null
                     path == "/icons.woff2" -> app.pageIcons()
+                    path == "/home.jpg" -> app.homePicture()
+                    path.startsWith("/translate/") && number == TRANSLATOR ->
+                        app.translation(path.removePrefix("/translate/"))
                     else -> app.siteIcon(path.removePrefix("/icon/"))
                 }
-                val kind = if (path.endsWith(".png")) "image/png" else "font/woff2"
+                val kind = when {
+                    path.endsWith(".png") -> "image/png"
+                    path.endsWith(".jpg") -> "image/jpeg"
+                    path.endsWith(".woff2") -> "font/woff2"
+                    else -> "application/octet-stream"
+                }
                 return file?.let { WebResourceResponse(kind, null, it) } ?: nothing(404)
             }
 
@@ -259,7 +294,7 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
     private fun siteView(): WebView {
         val v = WebView(app)
         // Before anything else is asked of it.
-        if (isPrivate) WebViewCompat.setProfile(v, PRIVATE)
+        if (profile.isNotEmpty()) WebViewCompat.setProfile(v, profile)
         val s = v.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -272,7 +307,6 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         s.allowFileAccess = false
         s.allowContentAccess = false
         s.userAgentString = userAgent(s)
-        cookies().setAcceptThirdPartyCookies(v, false)
         v.webViewClient = Client()
         v.webChromeClient = Chrome()
         v.setDownloadListener { url, agent, disposition, kind, _ ->
@@ -283,13 +317,22 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         }
         v.setOnLongClickListener { app.showLinkMenu(this, v) }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            WebViewCompat.addWebMessageListener(v, Core.port(), setOf("*")) { _, message, origin, _, reply ->
+            WebViewCompat.addWebMessageListener(v, Core.port(), setOf("*")) { _, message, origin, isMain, reply ->
                 val text = message.data.orEmpty()
-                if (text.startsWith("nav-names")) {
-                    val css = Core.hide("$origin/", text.removePrefix("nav-names"))
-                    if (css != null) reply.postMessage("lys-hide$css")
-                } else {
-                    app.downloads.receive(this, text)
+                when {
+                    text.startsWith("nav-names") -> {
+                        val css = Core.hide("$origin/", text.removePrefix("nav-names"))
+                        if (css != null) reply.postMessage("lys-hide$css")
+                    }
+                    // Frames talk to the page around them, which talks to Lys.
+                    text.startsWith("nav-") -> if (isMain && text.substringBefore('{') !in SILENT) {
+                        app.send("site", "page" to number, "text" to text)
+                    }
+                    !isMain -> app.downloads.receive(this, text)
+                    text.startsWith("lys-wide") -> app.look.isWide = text.endsWith("1")
+                    text == "lys-float" -> app.float()
+                    Voices.isFor(text) -> app.voices.receive(text) { reply.postMessage(it) }
+                    else -> app.downloads.receive(this, text)
                 }
             }
         }
@@ -298,18 +341,17 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
     }
 
     fun cookies(): CookieManager =
-        if (isPrivate) app.privateProfile().cookieManager else CookieManager.getInstance()
+        if (profile.isEmpty()) CookieManager.getInstance() else app.profile(profile).cookieManager
 
     /** Follows the settings. */
     fun follow(v: WebView? = view) {
         if (v == null || v === view && own != null) return
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(v.settings, app.rules.forceDark && app.colors.isDark)
-        }
+        cookies().setAcceptThirdPartyCookies(v, app.rules.cookies)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        if (privacy != null && added === app.rules.script) return
         privacy?.remove()
-        val script = NAMES.replace("PORT", Core.port()) + if (app.rules.gpc) NOT_FOR_SALE else ""
-        privacy = WebViewCompat.addDocumentStartJavaScript(v, script, setOf("*"))
+        added = app.rules.script
+        privacy = WebViewCompat.addDocumentStartJavaScript(v, added, setOf("*"))
     }
 
     /** The scripts of the blocker follow settings that have changed. */
@@ -352,7 +394,8 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         return WebResourceResponse(kind, "utf-8", 200, "OK", open, ByteArrayInputStream(bytes))
     }
 
-    private fun fail(kind: String, address: String) {
+    private fun fail(why: String, address: String) {
+        val kind = if (plain != null && address.startsWith("https://") && why != "offline") "insecure" else why
         error = kind
         url = address
         app.send("failed", "page" to number, "url" to address)
@@ -458,7 +501,7 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         override fun onCreateWindow(view: WebView, isDialog: Boolean, byUser: Boolean, result: Message): Boolean {
             // Nothing opens without a touch.
             if (!byUser) return false
-            val page = app.newPage(isPrivate)
+            val page = app.newPage(this@Page)
             (result.obj as WebView.WebViewTransport).webView = page.openEmpty()
             result.sendToTarget()
             app.send("popup", "page" to page.number, "behind" to false)
@@ -484,16 +527,11 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         /** An address that nothing can have, for the pages of Lys. */
         const val HOME = "https://lys.invalid/"
         const val PRIVATE = "private"
+        /** The page that translates. */
+        const val TRANSLATOR = -2
 
-        /** The engine does not tell the name that a page gives to a file that it has made. */
-        private const val NAMES =
-            "{const port=window.PORT,tell=a=>{if(a?.download&&/^blob:/.test(a.href))" +
-                "port?.postMessage('lys-name'+JSON.stringify([a.href,a.download]))},click=HTMLElement.prototype.click;" +
-                "HTMLElement.prototype.click=function(){if(!this.isConnected)tell(this);return click.call(this)};" +
-                "addEventListener('click',e=>tell(e.target.closest?.('a')),true)}"
-        private const val NOT_FOR_SALE =
-            "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl'," +
-                "{get:()=>true,configurable:true,enumerable:true})}catch{}"
+        /** What the scripts say that Lys has no use for here. */
+        private val SILENT = setOf("nav-input", "nav-player", "nav-media0", "nav-media1", "nav-media2", "nav-media3")
 
         fun nothing(status: Int) = WebResourceResponse(
             "text/plain",

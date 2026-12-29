@@ -29,6 +29,7 @@ E8C8 Copy E8CB ArrowSort E8D2 TextFont E8D6 MusicNote2 E8D7 Key E8E5 Open E8EC T
 E8F4 FolderAdd E8F8 Cookies E8FB Checkmark E90D PanelRight E916 Timer E91B Image E929 Circle E943 Code E946 Info
 E950 DeveloperBoard E968 Router E977 Laptop E9D9 Pulse E9E9 Options EA18 Shield EA86 PuzzlePiece EA8F Alert
 EA90 DocumentPdf EA99 Broom EB51 Heart EB55 BatteryCharge ECAA AppGeneric ED1A EyeOff F012 FolderZip
+E706 WeatherSunny E71A Stop E793 DarkTheme E82D BookOpen E892 Previous E8A0 PanelLeftContract E8E7 FontDecrease E8E8 FontIncrease
 F2B7 LocalLanguage F57C DesignIdeas
 """.split()
 

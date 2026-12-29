@@ -19,7 +19,7 @@ pub fn name_of(url: &str) -> Option<&str> {
 const START: &str = "<meta name=viewport content=\"width=device-width,initial-scale=1\">\
     <meta http-equiv=Content-Security-Policy content=\"default-src 'none'; script-src 'unsafe-inline'; \
     style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; form-action 'none'; base-uri 'none'\">\
-    <script>{const heard=[],post=x=>lysPost.post(x);window.chrome={webview:{postMessage:post,\
+    <script>{const heard=[],post=x=>lysPost.post(typeof x==='string'?x:JSON.stringify(x));window.chrome={webview:{postMessage:post,\
     addEventListener:(_,f)=>heard.push(f),receive:data=>heard.forEach(f=>f({data}))}}}</script><style>\
     @font-face{font-family:\"Lys Icons\";src:url(/icons.woff2)}</style>";
 /// A finger has no pointer to rest over something, and needs more room.
@@ -53,9 +53,22 @@ impl Asked {
     }
 }
 pub fn write(name: &str) -> Option<String> {
+    if name == "translator" {
+        return Some(translator());
+    }
     let asked = Asked::default();
     crate::app::handle(Event::Wanted(name.into(), asked.clone()));
     asked.0.take()
+}
+
+/// The page that translates, with the engine of Firefox. It reads its files through the app.
+fn translator() -> String {
+    let more = "script-src 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'";
+    let html = include_str!("../../pages/translator.html")
+        .replace("/*ENGINE*/", crate::translate::ENGINE)
+        .replace("https://translate.lys/", "/translate/")
+        .replace("/*BERGAMOT*/", include_str!("../../pages/bergamot.js"));
+    START.replace("script-src 'unsafe-inline'", more) + &html
 }
 
 /// A message of a page of Lys.

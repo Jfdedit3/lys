@@ -661,7 +661,7 @@ const sections={
     group(null,translationRows()),
     group(null,spellingRows()),
     group(null,zoomRows()),
-    group(null,siteApps())]],
+    group(null,has('site_apps')&&siteApps())]],
   tabs:['\uE7C4',T.tabs,()=>[
     group(null,
       setting('recent_order',row(T.recent_order,T.recent_order_hint,toggle('recent_order'))),
@@ -672,11 +672,11 @@ const sections={
     group(T.sleep,
       setting('sleep_minutes',row(T.sleep_after,T.sleep_hint,choice('sleep_minutes',minutes([1,5,15,30,0]),Number))),
       setting('unload_minutes',row(T.unload_after,T.unload_hint,choice('unload_minutes',minutes([15,60,180,720,0]),Number))),
-      awakeSites()),
+      has('awake_sites')&&awakeSites()),
     group(null,
       setting('memory_saver',row(T.memory_saver,T.memory_saver_hint,choice('memory_saver',[['never',T.never],['auto',T.saver_memory_auto],['always',T.saver_always]]))),
       setting('battery_saver',row(T.battery_saver,T.battery_saver_hint,choice('battery_saver',[['never',T.never],['low',T.saver_battery_low],['unplugged',T.saver_unplugged],['always',T.saver_always]]))),
-      row(T.task_manager,T.task_open_hint,textLink(T.open,()=>send('open_page','tasks'))))]],
+      has('task_manager')&&row(T.task_manager,T.task_open_hint,textLink(T.open,()=>send('open_page','tasks'))))]],
   downloads:['\uE896',T.downloads,()=>{
     const r=row(T.download_folder,' ',el('div',{class:'actions'},textLink(T.open_folder,()=>send('open_folder')),button(T.change_folder,()=>send('pick_folder'))));
     r.querySelector('small').replaceWith(folder);

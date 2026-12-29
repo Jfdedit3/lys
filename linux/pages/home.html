@@ -19,6 +19,12 @@ body{min-height:100vh;display:flex;flex-direction:column;align-items:center;just
 const D=/*DATA*/null;
 /*SHARED*/
 document.title=T.new_tab;
+/* The color or the picture that the user chose. */
+if(D.background){
+  const s=document.documentElement.style;
+  document.body.style.background=D.background.startsWith('#')?D.background:`linear-gradient(#0004,#0006),url(${D.background}) center/cover fixed`;
+  s.colorScheme=D.backgroundDark?'dark':'light';
+}
 const words=el('input',{type:'text',placeholder:T.search_placeholder,'aria-label':T.search_placeholder,spellcheck:'false',autocomplete:'off'});
 words.onkeydown=e=>{if(e.key==='Enter'&&words.value.trim())send('go',words.value)};
 /* A phone has a field of its own, with suggestions. */

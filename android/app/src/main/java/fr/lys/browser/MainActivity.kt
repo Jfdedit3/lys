@@ -2,12 +2,19 @@ package fr.lys.browser
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -15,9 +22,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.text.InputType
+import android.util.Rational
+import android.view.PixelCopy
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
@@ -37,8 +47,12 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,8 +67,12 @@ class MainActivity : Activity() {
         private set
     lateinit var look: Look
         private set
+    lateinit var voices: Voices
+        private set
+    private lateinit var secrets: Secrets
+    private lateinit var updates: Updates
     val colors get() = look.colors
-    var rules = Rules(gpc = false, forceDark = false)
+    var rules = Rules(gpc = false, float = false, cookies = false, script = "")
         private set
 
     private val pages = HashMap<Int, Page>()
@@ -67,6 +85,12 @@ class MainActivity : Activity() {
     private var isFollowing = false
     private val later = Handler(Looper.getMainLooper())
     private var files: ValueCallback<Array<Uri>>? = null
+
+    /** What a file is chosen for. */
+    private var picking = ""
+
+    /** Another screen that belongs to Lys is over it, such as the choice of a file. */
+    private var isAsking = false
     private val folder by lazy { File(filesDir, "Lys") }
 
     var state = JSONObject()
@@ -82,6 +106,9 @@ class MainActivity : Activity() {
         forgetPrivate()
         downloads = Downloads(this)
         asks = Asks(this)
+        voices = Voices(this)
+        secrets = Secrets(this)
+        updates = Updates(this)
         look = Look(this)
         root = look.root
         setContentView(root)
@@ -94,7 +121,10 @@ class MainActivity : Activity() {
         about.put("system", "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
         // A tab that was opened by another app is not opened again when Android brings Lys back.
         about.put("url", if (saved == null) addressOf(intent) else "")
+        about.put("lock", secrets.hasLock)
         filterWorkers()
+        secrets.key()?.let(Core::key)
+        Core.listener = { event -> runOnUiThread { if (!isDestroyed) run(Core.send(event)) } }
         run(Core.start(about.toString()))
         downloads.resume()
         if ((engine.substringBefore('.').toIntOrNull() ?: 0) < OLDEST_ENGINE) {
@@ -120,11 +150,39 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         send("save")
+        if (!isAsking) send("hidden")
         CookieManager.getInstance().flush()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isAsking = false
+    }
+
+    /** A film that fills the screen goes on in a small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (rules.float && look.isFull && !isAsking) float()
+    }
+
+    fun float() {
+        if (!look.isFull) return
+        val v = look.root
+        val ratio = Rational(v.width.coerceAtLeast(1), v.height.coerceAtLeast(1))
+        // Android refuses what is too long.
+        val shape = if (ratio.toFloat() in 0.42f..2.38f) ratio else Rational(16, 9)
+        try {
+            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(shape).build())
+        } catch (e: IllegalStateException) {
+            say(text("no_video"))
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        Core.listener = null
+        voices.close()
+        updates.close()
         later.removeCallbacksAndMessages(null)
         pages.values.forEach { it.close() }
         pages.clear()
@@ -193,7 +251,9 @@ class MainActivity : Activity() {
         val name = if (o.isNull("own")) null else o.optString("own")
         when (o.getString("do")) {
             "create" -> {
-                val new = Page(this, number, o.optBoolean("private") && canBePrivate)
+                val isPrivate = o.optBoolean("private") && canBePrivate
+                val profile = if (isPrivate) Page.PRIVATE else if (canBePrivate) o.optString("profile") else ""
+                val new = Page(this, number, isPrivate, profile)
                 pages[number] = new
                 val (url, bundle) = kept.remove(number) ?: ("" to null)
                 if (bundle != null && name == null && url == o.getString("url")) new.restore(bundle, url)
@@ -212,7 +272,23 @@ class MainActivity : Activity() {
             "reload_fresh" -> page?.reload(fresh = true)
             "stop" -> page?.view?.stopLoading()
             "print" -> page?.view?.let(::print)
-            "zoom" -> page?.zoom(o.getInt("by"))
+            "zoom" -> send("zoom", "by" to o.getInt("by"))
+            "settle" -> page?.settle(o.getInt("zoom"), o.optBoolean("dark"))
+            "script" -> page?.run(o.getString("code"), o.optString("answer").ifEmpty { null })
+            "say" -> say(o.getString("text"))
+            "accounts" -> look.showAccounts(number, o.getString("title"), o.getJSONArray("list"))
+            "qr" -> look.showCode(o.getInt("side"), o.getString("dark"), o.getString("title"))
+            "verify" -> {
+                val what = o.getString("what")
+                isAsking = true
+                secrets.verify(o.getString("title")) { ok ->
+                    isAsking = false
+                    send("verified", "what" to what, "ok" to (ok ?: JSONObject.NULL))
+                }
+            }
+            "pick" -> pick(o.getString("what"), o.getString("kind"))
+            "install" -> updates.install(o.getString("url"), o.getString("version"))
+            "check_later" -> checkLater()
             "find" -> page?.view?.let {
                 when (val words = o.get("words")) {
                     is Boolean -> it.findNext(words)
@@ -232,7 +308,7 @@ class MainActivity : Activity() {
             }
             "later" -> later.postDelayed({ send(o.getString("event")) }, o.getLong("wait"))
             "follow" -> {
-                rules = Rules(o.getBoolean("gpc"), o.getBoolean("force_dark"))
+                rules = Rules(o.getBoolean("gpc"), o.getBoolean("float"), o.getBoolean("cookies"), o.getString("script"))
                 pages.values.forEach { it.follow() }
             }
             "forget_scripts" -> page?.forgetScripts()
@@ -242,7 +318,7 @@ class MainActivity : Activity() {
             "cancel_download" -> downloads.cancel(o.getInt("number"))
             "open_file" -> downloads.open(o.getString("path"))
             "open_downloads" -> downloads.openList()
-            "copy" -> copy(o.getString("text"))
+            "copy" -> copy(o.getString("text"), o.optBoolean("secret"))
             "write_address" -> look.writeAddress()
             "focus_side" -> look.focusSide()
             "save_file" -> {
@@ -261,15 +337,17 @@ class MainActivity : Activity() {
 
     // Pages
 
-    fun newPage(isPrivate: Boolean): Page {
-        val page = Page(this, nextPage++, isPrivate)
+    /** For what a page opens, which goes on with its accounts. */
+    fun newPage(from: Page): Page {
+        val page = Page(this, nextPage++, from.isPrivate, from.profile)
         pages[page.number] = page
         return page
     }
 
     /** The web view of a page is new. */
     fun placed(page: Page) {
-        if (page.number == SIDE) look.placeSide(page) else if (page === look.shown) look.show(page)
+        if (page.number == Page.TRANSLATOR) look.placeAside(page)
+        else if (page.number == SIDE) look.placeSide(page) else if (page === look.shown) look.show(page)
     }
 
     fun refreshError() = look.refreshError()
@@ -281,14 +359,21 @@ class MainActivity : Activity() {
         page.close()
         if (page.isPrivate && pages.values.none { it.isPrivate }) {
             // The last one takes everything with it.
-            val profile = privateProfile()
-            profile.cookieManager.removeAllCookies(null)
-            profile.webStorage.deleteAllData()
-            profile.geolocationPermissions.clearAll()
+            empty(profile(Page.PRIVATE))
         }
     }
 
-    fun privateProfile(): Profile = ProfileStore.getInstance().getOrCreateProfile(Page.PRIVATE)
+    /** Cookies and accounts of their own. */
+    fun profile(name: String): Profile = ProfileStore.getInstance().getOrCreateProfile(name)
+
+    private fun profiles(): List<Profile> =
+        if (canBePrivate) ProfileStore.getInstance().allProfileNames.map(::profile) else emptyList()
+
+    private fun empty(p: Profile) {
+        p.cookieManager.removeAllCookies(null)
+        p.webStorage.deleteAllData()
+        p.geolocationPermissions.clearAll()
+    }
 
     /** What private tabs left if Android stopped Lys. It can only go before it is used. */
     private fun forgetPrivate() {
@@ -296,8 +381,7 @@ class MainActivity : Activity() {
         try {
             ProfileStore.getInstance().deleteProfile(Page.PRIVATE)
         } catch (e: IllegalStateException) {
-            privateProfile().cookieManager.removeAllCookies(null)
-            privateProfile().webStorage.deleteAllData()
+            empty(profile(Page.PRIVATE))
         }
     }
 
@@ -319,14 +403,19 @@ class MainActivity : Activity() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
         WebStorage.getInstance().deleteAllData()
+        profiles().forEach(::empty)
     }
 
     /** Only what some sites have left. The names of cookies are known, but not where they were made. */
     private fun clearSites(origins: JSONArray) {
-        val cookies = CookieManager.getInstance()
+        clearSites(origins, CookieManager.getInstance(), WebStorage.getInstance())
+        profiles().forEach { clearSites(origins, it.cookieManager, it.webStorage) }
+    }
+
+    private fun clearSites(origins: JSONArray, cookies: CookieManager, storage: WebStorage) {
         for (i in 0 until origins.length()) {
             val origin = origins.getString(i)
-            WebStorage.getInstance().deleteOrigin(origin)
+            storage.deleteOrigin(origin)
             val host = Uri.parse(origin).host ?: continue
             val names = cookies.getCookie(origin).orEmpty().split(';').map { it.substringBefore('=').trim() }
             val parts = host.split('.')
@@ -349,6 +438,14 @@ class MainActivity : Activity() {
         return File(folder, "icons/$name").takeIf { it.isFile }?.inputStream()
     }
 
+    fun homePicture(): InputStream? = File(folder, "home.jpg").takeIf { it.isFile }?.inputStream()
+
+    /** Files of the engine that translates. */
+    fun translation(name: String): InputStream? {
+        if (!Regex("[\\w-]+(/[\\w-]+)?").matches(name)) return null
+        return File(folder, "translate/$name").takeIf { it.isFile }?.inputStream()
+    }
+
     // The rest of the phone
 
     fun isOnline(): Boolean {
@@ -359,8 +456,13 @@ class MainActivity : Activity() {
 
     fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
-    fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+    fun copy(text: String, isSecret: Boolean = false) {
+        val clip = ClipData.newPlainText("", text)
+        // The phone does not show it, nor keep it with the rest.
+        if (isSecret) {
+            clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         // Newer versions of Android say it by themselves.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) say(text("copied"))
     }
@@ -397,6 +499,47 @@ class MainActivity : Activity() {
                     fail()
                 }
             }.show()
+    }
+
+    /** Puts a site beside the apps of the phone. */
+    fun installSite() {
+        val url = state.optString("address")
+        val shortcuts = getSystemService(ShortcutManager::class.java)
+        if (url.isEmpty() || !shortcuts.isRequestPinShortcutSupported) return say(text("install_failed"))
+        val name = state.optString("title").ifEmpty { state.optString("site") }
+        val picture = active?.view?.favicon
+        val icon =
+            if (picture != null && picture.width >= 48) Icon.createWithBitmap(picture)
+            else Icon.createWithResource(this, R.mipmap.icon)
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java)
+        val about = ShortcutInfo.Builder(this, url).setShortLabel(name.take(40)).setIcon(icon).setIntent(open).build()
+        shortcuts.requestPinShortcut(about, null)
+    }
+
+    /** Saves what the page shows. */
+    fun shoot() {
+        val v = active?.view?.takeIf { it.width > 0 && it.height > 0 } ?: return
+        val at = IntArray(2).also(v::getLocationInWindow)
+        val picture = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        val place = Rect(at[0], at[1], at[0] + v.width, at[1] + v.height)
+        PixelCopy.request(window, place, picture, { result ->
+            if (result != PixelCopy.SUCCESS) return@request say(text("shoot_failed"))
+            val out = ByteArrayOutputStream()
+            picture.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val time = SimpleDateFormat("yyyy-MM-dd HHmmss", Locale.ROOT).format(Date())
+            downloads.save("Lys $time.png", "image/png", out.toByteArray())
+        }, later)
+    }
+
+    /** Once a day, and not while the first page opens. */
+    private fun checkLater() {
+        val saved = getSharedPreferences("lys", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - saved.getLong("checked", 0) < 86_400_000) return
+        later.postDelayed({
+            saved.edit().putLong("checked", now).apply()
+            send("check_update")
+        }, 15_000)
     }
 
     private fun print(v: WebView) {
@@ -441,6 +584,7 @@ class MainActivity : Activity() {
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         return try {
+            isAsking = true
             startActivityForResult(intent, ASK_FILES)
             true
         } catch (e: ActivityNotFoundException) {
@@ -449,8 +593,44 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun pick(what: String, kind: String) {
+        picking = what
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType(kind).addCategory(Intent.CATEGORY_OPENABLE)
+        // Some apps do not know what kind of text a list of passwords is.
+        if (what == "passwords") intent.setType("*/*")
+        try {
+            isAsking = true
+            startActivityForResult(intent, ASK_PICK)
+        } catch (e: ActivityNotFoundException) {
+            say(text("open_failed"))
+        }
+    }
+
+    private fun picked(uri: Uri) {
+        if (picking == "passwords") {
+            val bytes = try {
+                contentResolver.openInputStream(uri)?.use { it.readNBytes(20_000_000) }
+            } catch (e: IOException) {
+                null
+            }
+            return send("file", "what" to "passwords", "text" to bytes?.toString(Charsets.UTF_8).orEmpty())
+        }
+        val ok = try {
+            val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, about, _ ->
+                val most = maxOf(about.size.width, about.size.height)
+                if (most > 2048) d.setTargetSize(about.size.width * 2048 / most, about.size.height * 2048 / most)
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            File(folder, "home.jpg").outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        } catch (e: IOException) {
+            false
+        }
+        send("file", "what" to "picture", "ok" to ok)
+    }
+
     @Deprecated("The new way needs a library")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        if (request == ASK_PICK) data?.data?.takeIf { result == RESULT_OK }?.let(::picked)
         if (request != ASK_FILES) return
         val many = data?.clipData?.takeIf { result == RESULT_OK }
         files?.onReceiveValue(
@@ -489,5 +669,6 @@ class MainActivity : Activity() {
         private const val OLDEST_ENGINE = 123
         private const val ASK_FILES = 1
         private const val ASK_ROLE = 2
+        private const val ASK_PICK = 3
     }
 }

@@ -19,7 +19,7 @@ thread_local! {
 fn change() {
     CHANGED.set(true);
 }
-pub fn set_typed(text: String) {
+fn set_typed(text: String) {
     TYPED.set(text);
 }
 pub fn set_words(text: String) {
@@ -57,10 +57,19 @@ pub fn receive(v: &Value) {
     APP.with_borrow_mut(|a| {
         let Some(a) = a else { return };
         match v["is"].as_str().unwrap_or_default() {
+            // What the user has written, where it belongs.
+            "typed" => match a.destination(&text("text")) {
+                Some(url) if store::is_web(&url) && a.send_home(&url) => {}
+                _ => {
+                    set_typed(text("text"));
+                    engine::post(Event::AddressTyped);
+                }
+            },
             "private" => {
                 let id = a.add_tab("", false);
                 a.show_as(id, true);
             }
+            "outside" if store::is_web(&text("url")) && a.send_home(&text("url")) => {}
             "outside" if store::is_web(&text("url")) => {
                 let id = a.add_tab(&text("url"), false);
                 a.show_as(id, false);
@@ -104,7 +113,7 @@ pub fn receive(v: &Value) {
             }
             // The system needs memory.
             "narrow" => a.rest(1),
-            _ => {}
+            _ => drop(a.phone_event(v)),
         }
         change();
     });
@@ -147,6 +156,9 @@ impl App {
             named("blocked", x.blocked.into()),
             named("blocking", (s.blocker && !allowed).into()),
             named("strip", self.strip(x)),
+            named("about", if is_web { self.about_page(x) } else { Value::Null }),
+            named("locked", self.is_locked(self.session.main.space).into()),
+            named("ground", self.ground().into_iter().map(argb).collect::<Vec<_>>().into()),
             named("find", self.parts.as_ref().filter(|p| p.finding).map_or(Value::Null, |p| p.count.as_str().into())),
         ]);
         state
@@ -156,7 +168,7 @@ impl App {
         if x.crashed {
             return json!({ "text": t("error_crash"), "yes": t("error_again"), "no": t("close") });
         }
-        let Some(a) = self.asks.iter().find(|a| a.page == x.page) else { return Value::Null };
+        let Some(a) = self.asks.iter().find(|a| a.page == x.page) else { return self.question(x.page) };
         let names: Vec<String> = a.names.iter().map(|n| t(n)).collect();
         let what = t("asks_for").replace("{0}", &names.join(", "));
         json!({ "text": format!("{} \u{2013} {what}", store::host(&a.origin)), "yes": t("allow"), "no": t("block") })
@@ -215,14 +227,16 @@ impl App {
             .collect();
         live.sort_unstable();
         let extra = (live.len() + 1).saturating_sub(most);
-        for (_, id) in live.into_iter().take(extra) {
-            let Some(x) = self.tab(id) else { continue };
-            let page = x.page;
-            (x.view, x.browser, x.page, x.loading, x.crashed) = (None, None, 0, false, false);
-            self.refuse_asks(page);
-            order(json!({ "do": "rest", "page": page }));
-        }
+        live.into_iter().take(extra).for_each(|(_, id)| self.put_to_rest(id, true));
         self.side_changed();
+    }
+    /// `keep` lets the page come back as it was.
+    pub(super) fn put_to_rest(&mut self, id: u64, keep: bool) {
+        let Some(x) = self.tab(id).filter(|x| x.view.is_some()) else { return };
+        let page = x.page;
+        (x.view, x.browser, x.page, x.loading, x.crashed) = (None, None, 0, false, false);
+        self.refuse_asks(page);
+        order(json!({ "do": if keep { "rest" } else { "drop" }, "page": page }));
     }
 
     // The same names as on Linux
@@ -230,10 +244,10 @@ impl App {
         self.parts = Some(Parts { finding: false, count: String::new() });
         SEEN.take();
         self.clear_old();
+        self.open_sites();
         self.label_parts();
-        engine::follow(&self.session.settings);
         engine::prepare_lists(&self.session.settings);
-        self.side.view = engine::create_page(tabs::SIDE, &bridge::address("sidebar"), false);
+        self.side.view = engine::create_page(tabs::SIDE, &bridge::address("sidebar"), false, None);
         let restore = self.session.settings.startup != "new";
         let keep = |x: &SavedTab| restore || x.pinned || x.kept || x.folder != 0;
         self.tabs = std::mem::take(&mut self.session.main.tabs).into_iter().filter(keep).map(Tab::new).collect();
@@ -271,6 +285,8 @@ impl App {
     pub(super) fn set_keys(&self, _on: bool) {}
     pub(super) fn label_parts(&self) {
         order(json!({ "do": "strings" }));
+        // The player has texts too.
+        engine::follow(&self.session.settings);
         change();
     }
     pub(super) fn place_side(&self) {}
@@ -278,6 +294,7 @@ impl App {
         change();
     }
     pub(super) fn repaint(&self) {
+        self.settle_all();
         change();
     }
     pub(super) fn paint(&self) {

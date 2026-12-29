@@ -317,7 +317,7 @@ impl App {
     fn open_side(&mut self) {
         let Some(p) = &self.parts else { return };
         let ground = argb(self.theme.base);
-        let Some(v) = engine::create_page(tabs::SIDE, &bridge::address("sidebar"), false) else { return };
+        let Some(v) = engine::create_page(tabs::SIDE, &bridge::address("sidebar"), false, None) else { return };
         v.set_background_color(ground);
         v.set_prefer_accelerators(1);
         p.side.add_child_view(Some(&mut View::from(&v)));

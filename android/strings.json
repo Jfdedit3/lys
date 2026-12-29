@@ -9,7 +9,13 @@
     "site_sign_in": "{0} demande un nom et un mot de passe",
     "user_name": "Nom d'utilisateur",
     "password": "Mot de passe",
-    "home_page_hint": "Ouverte au démarrage si tu ne retrouves pas tes onglets. Vide, c'est la page de Lys."
+    "home_page_hint": "Ouverte au démarrage si tu ne retrouves pas tes onglets. Vide, c'est la page de Lys.",
+    "updates_hint": "Lys vérifie une fois par jour, et te demande avant d'installer",
+    "update_restart": "Installer",
+    "update_waiting": "Lys {0} est prêt",
+    "player_button_hint": "Lys repère les vidéos en cours de lecture. Touche l'une d'elles pour l'ouvrir dans son propre lecteur.",
+    "passwords_no_hello": "Ton téléphone n'a pas de verrouillage de l'écran, donc cette liste n'est pas protégée. Tu peux en ajouter un dans ses paramètres.",
+    "use_account": "Se connecter avec {0} ?"
   },
   "en": {
     "private_tab": "New private tab",
@@ -21,7 +27,13 @@
     "site_sign_in": "{0} asks for a name and a password",
     "user_name": "User name",
     "password": "Password",
-    "home_page_hint": "Opened at startup if you do not bring your tabs back. When empty, it is the page of Lys."
+    "home_page_hint": "Opened at startup if you do not bring your tabs back. When empty, it is the page of Lys.",
+    "updates_hint": "Lys checks once a day, and asks before it installs",
+    "update_restart": "Install",
+    "update_waiting": "Lys {0} is ready",
+    "player_button_hint": "Lys notices the videos that play. Touch one to open it in its own player.",
+    "passwords_no_hello": "Your phone has no screen lock, so this list is not protected. You can add one in its settings.",
+    "use_account": "Sign in as {0}?"
   },
   "es": {
     "private_tab": "Nueva pestaña privada",
@@ -33,7 +45,13 @@
     "site_sign_in": "{0} pide un nombre y una contraseña",
     "user_name": "Nombre de usuario",
     "password": "Contraseña",
-    "home_page_hint": "Se abre al inicio si no recuperas tus pestañas. Vacía, es la página de Lys."
+    "home_page_hint": "Se abre al inicio si no recuperas tus pestañas. Vacía, es la página de Lys.",
+    "updates_hint": "Lys comprueba una vez al día y pregunta antes de instalar",
+    "update_restart": "Instalar",
+    "update_waiting": "Lys {0} está listo",
+    "player_button_hint": "Lys detecta los vídeos en reproducción. Toca uno para abrirlo en su propio reproductor.",
+    "passwords_no_hello": "Tu teléfono no tiene bloqueo de pantalla, así que esta lista no está protegida. Puedes añadirlo en sus ajustes.",
+    "use_account": "¿Iniciar sesión como {0}?"
   },
   "de": {
     "private_tab": "Neuer privater Tab",
@@ -45,7 +63,13 @@
     "site_sign_in": "{0} verlangt einen Namen und ein Passwort",
     "user_name": "Benutzername",
     "password": "Passwort",
-    "home_page_hint": "Wird beim Start geöffnet, wenn deine Tabs nicht wiederkommen. Leer ist es die Seite von Lys."
+    "home_page_hint": "Wird beim Start geöffnet, wenn deine Tabs nicht wiederkommen. Leer ist es die Seite von Lys.",
+    "updates_hint": "Lys prüft einmal täglich und fragt vor der Installation",
+    "update_restart": "Installieren",
+    "update_waiting": "Lys {0} ist bereit",
+    "player_button_hint": "Lys erkennt laufende Videos. Tippe auf eines, um es im eigenen Player zu öffnen.",
+    "passwords_no_hello": "Dein Handy hat keine Displaysperre, daher ist diese Liste nicht geschützt. Du kannst sie in den Einstellungen einrichten.",
+    "use_account": "Als {0} anmelden?"
   },
   "it": {
     "private_tab": "Nuova scheda privata",
@@ -57,7 +81,13 @@
     "site_sign_in": "{0} chiede un nome e una password",
     "user_name": "Nome utente",
     "password": "Password",
-    "home_page_hint": "Si apre all'avvio se non ritrovi le tue schede. Vuota, è la pagina di Lys."
+    "home_page_hint": "Si apre all'avvio se non ritrovi le tue schede. Vuota, è la pagina di Lys.",
+    "updates_hint": "Lys controlla una volta al giorno e chiede prima di installare",
+    "update_restart": "Installa",
+    "update_waiting": "Lys {0} è pronto",
+    "player_button_hint": "Lys rileva i video in riproduzione. Toccane uno per aprirlo nel suo lettore.",
+    "passwords_no_hello": "Il telefono non ha un blocco schermo, quindi questo elenco non è protetto. Puoi aggiungerlo nelle impostazioni.",
+    "use_account": "Accedere come {0}?"
   },
   "pt": {
     "private_tab": "Nova aba privada",
@@ -69,7 +99,13 @@
     "site_sign_in": "{0} pede um nome e uma senha",
     "user_name": "Nome de usuário",
     "password": "Senha",
-    "home_page_hint": "Abre ao iniciar se você não recuperar suas abas. Vazia, é a página do Lys."
+    "home_page_hint": "Abre ao iniciar se você não recuperar suas abas. Vazia, é a página do Lys.",
+    "updates_hint": "O Lys verifica uma vez por dia e pergunta antes de instalar",
+    "update_restart": "Instalar",
+    "update_waiting": "O Lys {0} está pronto",
+    "player_button_hint": "O Lys detecta os vídeos em reprodução. Toque em um deles para abri-lo no próprio player.",
+    "passwords_no_hello": "Seu telefone não tem bloqueio de tela, então esta lista não está protegida. Você pode adicioná-lo nas configurações.",
+    "use_account": "Entrar como {0}?"
   },
   "pl": {
     "private_tab": "Nowa karta prywatna",
@@ -81,7 +117,13 @@
     "site_sign_in": "{0} prosi o nazwę i hasło",
     "user_name": "Nazwa użytkownika",
     "password": "Hasło",
-    "home_page_hint": "Otwierana przy uruchomieniu, jeśli karty nie są przywracane. Pusta oznacza stronę Lys."
+    "home_page_hint": "Otwierana przy uruchomieniu, jeśli karty nie są przywracane. Pusta oznacza stronę Lys.",
+    "updates_hint": "Lys sprawdza raz dziennie i pyta przed instalacją",
+    "update_restart": "Zainstaluj",
+    "update_waiting": "Lys {0} jest gotowy",
+    "player_button_hint": "Lys wykrywa odtwarzane filmy. Dotknij jednego z nich, aby otworzyć go we własnym odtwarzaczu.",
+    "passwords_no_hello": "Telefon nie ma blokady ekranu, więc ta lista nie jest chroniona. Możesz ją dodać w ustawieniach.",
+    "use_account": "Zalogować jako {0}?"
   },
   "ru": {
     "private_tab": "Новая приватная вкладка",
@@ -93,7 +135,13 @@
     "site_sign_in": "{0} запрашивает имя и пароль",
     "user_name": "Имя пользователя",
     "password": "Пароль",
-    "home_page_hint": "Открывается при запуске, если вкладки не восстанавливаются. Если пусто, это страница Lys."
+    "home_page_hint": "Открывается при запуске, если вкладки не восстанавливаются. Если пусто, это страница Lys.",
+    "updates_hint": "Lys проверяет раз в день и спрашивает перед установкой",
+    "update_restart": "Установить",
+    "update_waiting": "Lys {0} готов",
+    "player_button_hint": "Lys замечает воспроизводимые видео. Коснитесь одного из них, чтобы открыть его в собственном плеере.",
+    "passwords_no_hello": "На телефоне нет блокировки экрана, поэтому список не защищён. Её можно включить в настройках.",
+    "use_account": "Войти как {0}?"
   },
   "tr": {
     "private_tab": "Yeni gizli sekme",
@@ -105,7 +153,13 @@
     "site_sign_in": "{0} bir ad ve parola istiyor",
     "user_name": "Kullanıcı adı",
     "password": "Parola",
-    "home_page_hint": "Sekmeleriniz geri gelmiyorsa başlangıçta açılır. Boşsa Lys'in sayfasıdır."
+    "home_page_hint": "Sekmeleriniz geri gelmiyorsa başlangıçta açılır. Boşsa Lys'in sayfasıdır.",
+    "updates_hint": "Lys günde bir kez denetler ve yüklemeden önce sorar",
+    "update_restart": "Yükle",
+    "update_waiting": "Lys {0} hazır",
+    "player_button_hint": "Lys oynatılan videoları algılar. Kendi oynatıcısında açmak için birine dokunun.",
+    "passwords_no_hello": "Telefonunuzda ekran kilidi olmadığı için bu liste korunmuyor. Ayarlardan ekleyebilirsiniz.",
+    "use_account": "{0} olarak oturum açılsın mı?"
   },
   "ja": {
     "private_tab": "新しいプライベートタブ",
@@ -117,7 +171,13 @@
     "site_sign_in": "{0} が名前とパスワードを求めています",
     "user_name": "ユーザー名",
     "password": "パスワード",
-    "home_page_hint": "タブを復元しない場合に起動時に開きます。空の場合は Lys のページです。"
+    "home_page_hint": "タブを復元しない場合に起動時に開きます。空の場合は Lys のページです。",
+    "updates_hint": "1 日 1 回確認し、インストールの前に確認します",
+    "update_restart": "インストール",
+    "update_waiting": "Lys {0} の準備ができました",
+    "player_button_hint": "Lys は再生中の動画を検出します。動画をタップすると、専用プレーヤーで開けます。",
+    "passwords_no_hello": "スマートフォンに画面ロックがないため、このリストは保護されていません。設定で追加できます。",
+    "use_account": "{0} でログインしますか？"
   },
   "ko": {
     "private_tab": "새 비공개 탭",
@@ -129,7 +189,13 @@
     "site_sign_in": "{0}에서 이름과 비밀번호를 요청합니다",
     "user_name": "사용자 이름",
     "password": "비밀번호",
-    "home_page_hint": "탭을 복원하지 않으면 시작할 때 열립니다. 비워 두면 Lys 페이지입니다."
+    "home_page_hint": "탭을 복원하지 않으면 시작할 때 열립니다. 비워 두면 Lys 페이지입니다.",
+    "updates_hint": "하루에 한 번 확인하고 설치하기 전에 묻습니다",
+    "update_restart": "설치",
+    "update_waiting": "Lys {0}이(가) 준비되었습니다",
+    "player_button_hint": "Lys가 재생 중인 동영상을 감지합니다. 동영상을 탭하면 전용 플레이어로 열 수 있습니다.",
+    "passwords_no_hello": "휴대전화에 화면 잠금이 없어 이 목록은 보호되지 않습니다. 설정에서 추가할 수 있습니다.",
+    "use_account": "{0}(으)로 로그인할까요?"
   },
   "zh": {
     "private_tab": "新建隐私标签页",
@@ -141,7 +207,13 @@
     "site_sign_in": "{0} 要求输入用户名和密码",
     "user_name": "用户名",
     "password": "密码",
-    "home_page_hint": "不恢复标签页时，启动时打开此页面。留空则为 Lys 的页面。"
+    "home_page_hint": "不恢复标签页时，启动时打开此页面。留空则为 Lys 的页面。",
+    "updates_hint": "Lys 每天检查一次，安装前会询问",
+    "update_restart": "安装",
+    "update_waiting": "Lys {0} 已准备好",
+    "player_button_hint": "Lys 会检测正在播放的视频。点按视频即可在专用播放器中打开。",
+    "passwords_no_hello": "手机没有屏幕锁定，因此此列表不受保护。你可以在设置中添加。",
+    "use_account": "以 {0} 的身份登录？"
   },
   "ar": {
     "private_tab": "علامة تبويب خاصة جديدة",
@@ -153,6 +225,12 @@
     "site_sign_in": "يطلب {0} اسمًا وكلمة مرور",
     "user_name": "اسم المستخدم",
     "password": "كلمة المرور",
-    "home_page_hint": "تُفتح عند بدء التشغيل إذا لم تستعد علامات تبويبك. إذا كانت فارغة فهي صفحة Lys."
+    "home_page_hint": "تُفتح عند بدء التشغيل إذا لم تستعد علامات تبويبك. إذا كانت فارغة فهي صفحة Lys.",
+    "updates_hint": "يتحقق Lys مرة يوميًا ويسأل قبل التثبيت",
+    "update_restart": "تثبيت",
+    "update_waiting": "Lys {0} جاهز",
+    "player_button_hint": "يكتشف Lys مقاطع الفيديو قيد التشغيل. المس أحدها لفتحه في مشغّله الخاص.",
+    "passwords_no_hello": "لا يوجد قفل شاشة على هاتفك، لذا فهذه القائمة غير محمية. يمكنك إضافته من الإعدادات.",
+    "use_account": "تسجيل الدخول باسم {0}؟"
   }
 }

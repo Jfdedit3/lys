@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Compte</title>
+<h1>Connexion</h1><form id="f"><p><input name="user" autocomplete="username" aria-label="nom"></p><p><input type="password" autocomplete="current-password" aria-label="secret" id="p"></p>
+<p><button>entrer</button></p></form><p id="s"></p>
+<script>
+f.onsubmit=e=>{e.preventDefault();s.textContent='bienvenue '+f.user.value;f.remove()};
+f.addEventListener('input',()=>{s.textContent='rempli : '+f.user.value+' '+p.value.length});
+</script>

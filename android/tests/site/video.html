@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Film</title>
+<h1>Un film</h1><video id="v" src="/video.webm" muted loop playsinline controls style="width:100%"></video>
+<p><button onclick="v.muted=false;v.play()">jouer</button></p><p id="s"></p>
+<script>setInterval(()=>{s.textContent=(v.paused?'en pause':'en lecture')+(document.querySelector('lys-player[placed]')?', lecteur Lys':'')},300)</script>

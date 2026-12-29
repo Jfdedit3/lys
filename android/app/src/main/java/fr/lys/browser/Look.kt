@@ -3,10 +3,13 @@ package fr.lys.browser
 import android.annotation.SuppressLint
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
@@ -28,6 +31,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -43,6 +47,9 @@ class Colors(o: JSONObject?, val isDark: Boolean) {
     val ink = read("ink", "#F2EDED")
     val muted = read("muted", "#B5A9A9")
     val accent = read("accent", "#F0779A")
+
+    /** Behind the bars: one color or more. */
+    var ground = intArrayOf(base)
 }
 
 /** What is around the page: the address on top, the buttons at the bottom, and the panels that open over them. */
@@ -74,10 +81,11 @@ class Look(private val app: MainActivity) {
     private lateinit var top: View
     private lateinit var bottom: View
 
-    private val strip = row()
+    private val strip = column()
     private val asked = words(14f)
-    private val yes = choice { app.command("yes") }
-    private val no = choice { app.command("no") }
+    private val yes = choice { app.send("answer", "yes" to true) }
+    private val no = choice { app.send("answer", "yes" to false) }
+    private val dismiss = sign(CROSS, "close") { app.send("dismiss") }
 
     private val finder = row()
     private val sought = field("find_placeholder", EditorInfo.IME_ACTION_SEARCH)
@@ -86,7 +94,15 @@ class Look(private val app: MainActivity) {
     private val failure = column()
     private val why = words(20f)
     private val about = words(15f)
-    private val again = choice { app.active?.reload() }
+    private val again = choice { if (app.state.optBoolean("locked")) app.send("unlock") else app.active?.reload() }
+
+    /** The film is wider than it is tall. */
+    var isWide = false
+        set(v) {
+            field = v
+            if (full != null) turn()
+        }
+    val isFull get() = full != null
 
     private val scrim = View(app)
     private val side = FrameLayout(app)
@@ -210,7 +226,9 @@ class Look(private val app: MainActivity) {
         for (v in listOf(scrim, side, sheet, editor)) visible(v, false)
         painters.add {
             root.setBackgroundColor(colors.base)
-            column.setBackgroundColor(colors.base)
+            column.background =
+                if (colors.ground.size > 1) GradientDrawable(GradientDrawable.Orientation.TL_BR, colors.ground)
+                else ColorDrawable(colors.base)
             pages.setBackgroundColor(colors.base)
             side.setBackgroundColor(colors.base)
             editor.setBackgroundColor(colors.base)
@@ -257,14 +275,23 @@ class Look(private val app: MainActivity) {
         line.addView(inside, fill())
         top = line
 
-        strip.addView(asked, fill())
+        val first = row().apply { setPadding(0, 0, 0, 0) }
+        first.addView(asked, fill())
+        first.addView(dismiss)
         asked.isSingleLine = false
-        asked.maxLines = 3
+        asked.maxLines = 4
         asked.setPadding(dp(8), dp(6), dp(8), dp(6))
-        strip.addView(no)
-        strip.addView(View(app), dp(8), 1)
-        strip.addView(yes)
-        strip.setPadding(dp(8), dp(4), dp(8), dp(8))
+        strip.addView(first, whole())
+        // Long words go to a second line, but every answer stays on the screen.
+        val answers = row().apply { setPadding(0, 0, 0, 0); gravity = Gravity.END }
+        for (v in listOf(no, yes)) {
+            v.isSingleLine = false
+            v.maxLines = 2
+            val place = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            answers.addView(v, place.apply { marginStart = if (v === yes) dp(8) else 0 })
+        }
+        strip.addView(answers, whole())
+        strip.setPadding(dp(8), dp(2), dp(8), dp(8))
 
         finder.setPadding(dp(8), dp(2), dp(4), dp(8))
         finder.addView(sought, LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -361,7 +388,9 @@ class Look(private val app: MainActivity) {
     fun refresh() {
         val s = app.state
         val new = Colors(s.getJSONObject("colors"), s.getBoolean("dark"))
-        val isOther = listOf(Colors::base, Colors::accent, Colors::ink, Colors::field).any { it(new) != it(colors) }
+        val ground = s.optJSONArray("ground")
+        if (ground != null) new.ground = IntArray(ground.length()) { ground.getLong(it).toInt() }
+        val isOther = !new.ground.contentEquals(colors.ground) || listOf(Colors::base, Colors::accent, Colors::ink, Colors::field).any { it(new) != it(colors) }
         if (isOther || new.isDark != colors.isDark) {
             colors = new
             paint()
@@ -404,6 +433,7 @@ class Look(private val app: MainActivity) {
             asked.text = ask.getString("text")
             yes.text = ask.getString("yes")
             no.text = ask.getString("no")
+            visible(dismiss, ask.optBoolean("closes"))
         }
         val isFinding = !s.isNull("find") && s.has("find")
         if (isFinding && finder.visibility != View.VISIBLE) {
@@ -440,14 +470,32 @@ class Look(private val app: MainActivity) {
 
     fun refreshError() {
         val page = shown
+        if (app.state.optBoolean("locked")) {
+            page?.view?.visibility = View.INVISIBLE
+            why.text = app.text("space_locked").replace("{0}", app.state.optString("space"))
+            about.text = app.text("space_locked_hint")
+            again.text = app.text("space_unlock")
+            if (failure.parent == null) pages.addView(failure, MATCH_PARENT, MATCH_PARENT)
+            return
+        }
         val kind = page?.error
         // That of the engine is behind.
         page?.view?.visibility = if (kind == null) View.VISIBLE else View.INVISIBLE
         if (kind == null) return pages.removeView(failure)
         val site = android.net.Uri.parse(page.url).host.orEmpty()
-        why.text = app.text(if (kind == "certificate") "connection_bad_certificate" else "error_$kind")
-        about.text = if (kind == "certificate") site else app.text("error_${kind}_text").replace("{0}", site)
-        again.text = app.text("error_again")
+        why.text = app.text(
+            when (kind) {
+                "certificate" -> "connection_bad_certificate"
+                "insecure" -> "insecure_title"
+                else -> "error_$kind"
+            }
+        )
+        about.text = when (kind) {
+            "certificate" -> site
+            "insecure" -> "$site\n\n${app.text("insecure_text")}"
+            else -> app.text("error_${kind}_text").replace("{0}", site)
+        }
+        again.text = app.text(if (kind == "insecure") "insecure_continue" else "error_again")
         if (failure.parent == null) pages.addView(failure, MATCH_PARENT, MATCH_PARENT)
     }
 
@@ -458,6 +506,14 @@ class Look(private val app: MainActivity) {
     fun placeSide(page: Page) {
         side.removeAllViews()
         page.view?.let { side.addView(it, MATCH_PARENT, MATCH_PARENT) }
+    }
+
+    /** A page that works without being seen. */
+    fun placeAside(page: Page) {
+        page.view?.let {
+            it.visibility = View.INVISIBLE
+            root.addView(it, 0, FrameLayout.LayoutParams(1, 1))
+        }
     }
 
     private fun openSide() {
@@ -586,12 +642,13 @@ class Look(private val app: MainActivity) {
             })
             quick.add(Entry(SHARE, app.text("share")) { app.share(url) })
             quick.add(command(SEARCH, "find", "find"))
-            quick.add(Entry(SMALLER, app.text("zoom_out")) { page.zoom(-1) })
-            quick.add(Entry(LARGER, app.text("zoom_in")) { page.zoom(1) })
+            quick.add(Entry(SMALLER, app.text("zoom_out")) { app.send("zoom", "by" to -1) })
+            quick.add(Entry(LARGER, app.text("zoom_in")) { app.send("zoom", "by" to 1) })
+            if (s.optJSONObject("about")?.optBoolean("video") == true) v.add(tool(FILM, "video_player", "player"))
+            v.add(Entry(TOOLS, app.text("page_tools"), ::showTools))
             val isDesktop = page.isDesktop
             v.add(Entry(if (isDesktop) CHECK else DESKTOP, app.text("desktop_site")) { page.setDesktop(!isDesktop) })
             v.add(command(SHIELD, if (s.optBoolean("blocking")) "allow_site" else "block_site", "allow"))
-            v.add(command(PAPER, "print", "print"))
         }
         if (v.isNotEmpty()) v.add(null)
         v.add(command(STAR, "favorites", "favorites"))
@@ -600,6 +657,56 @@ class Look(private val app: MainActivity) {
         v.add(command(ARRIVED, "downloads", "downloads"))
         v.add(command(GEAR, "settings", "settings"))
         openSheet(null, v, quick)
+    }
+
+    private fun tool(glyph: String, text: String, name: String) =
+        Entry(glyph, app.text(text)) { app.send("tool", "name" to name) }
+
+    private fun showTools() {
+        val about = app.state.optJSONObject("about") ?: return
+        val v = ArrayList<Entry?>()
+        v.add(tool(BOOK, "reader", "reader"))
+        v.add(tool(SOUND, "read_aloud", "speak"))
+        v.add(tool(LANGUAGE, if (about.optBoolean("translated")) "show_original" else "translate_page", "translate"))
+        v.add(null)
+        if (about.optBoolean("accounts")) v.add(tool(KEY, "passwords_saved", "accounts"))
+        v.add(tool(HIDDEN, "hide_element", "hide"))
+        if (about.optBoolean("darkens")) {
+            v.add(tool(if (about.optBoolean("light")) MOON else CHECK, "darken", "darken"))
+        }
+        v.add(null)
+        v.add(Entry(PICTURE, app.text("shoot_visible")) { root.postDelayed(app::shoot, 300) })
+        v.add(tool(SQUARES, "qr_code", "qr"))
+        v.add(Entry(APP, app.text("install_site")) { app.installSite() })
+        v.add(Entry(PAPER, app.text("print")) { app.command("print") })
+        v.add(null)
+        v.add(Entry(BROOM, app.text("clear_site")) {
+            openSheet(app.text("clear_site"), listOf(tool(BROOM, "clear_site_confirm", "clear_site")))
+        })
+        openSheet(app.state.optString("site"), v)
+    }
+
+    fun showAccounts(page: Int, title: String, list: JSONArray) {
+        val entry = { i: Int ->
+            val o = list.getJSONObject(i)
+            Entry(KEY, o.getString("user")) { app.send("fill", "page" to page, "at" to o.getInt("at")) }
+        }
+        if (list.length() > 0) openSheet(title, (0 until list.length()).map(entry))
+    }
+
+    /** A QR code, always dark on white, as phones expect. */
+    fun showCode(side: Int, dark: String, title: String) {
+        val edge = 4
+        val picture = Bitmap.createBitmap(side + 2 * edge, side + 2 * edge, Bitmap.Config.ARGB_8888)
+        picture.eraseColor(Color.WHITE)
+        for (i in dark.indices) if (dark[i] == '1') picture.setPixel(i % side + edge, i / side + edge, Color.BLACK)
+        openSheet(title, emptyList())
+        val image = ImageView(app).apply {
+            setImageDrawable(BitmapDrawable(app.resources, picture).apply { isFilterBitmap = false; setAntiAlias(false) })
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = app.text("qr_code")
+        }
+        (sheet.getChildAt(0) as LinearLayout).addView(image, whole(dp(280)))
     }
 
     /** What can be done with the link or the picture under the finger. */
@@ -734,16 +841,22 @@ class Look(private val app: MainActivity) {
         full = view to callback
         view.setBackgroundColor(Color.BLACK)
         root.addView(view, MATCH_PARENT, MATCH_PARENT)
-        app.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        turn()
         app.window.insetsController?.let {
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             it.hide(WindowInsets.Type.systemBars())
         }
     }
 
+    private fun turn() {
+        app.requestedOrientation =
+            if (isWide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    }
+
     fun leaveFullScreen() {
         val (view, callback) = full ?: return
         full = null
+        isWide = false
         root.removeView(view)
         app.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         app.window.insetsController?.show(WindowInsets.Type.systemBars())
@@ -795,5 +908,15 @@ class Look(private val app: MainActivity) {
         const val NUMBERS = "\uE8EF"
         const val UP = "\uE70E"
         const val DOWN = "\uE70D"
+        const val FILM = "\uE768"
+        const val TOOLS = "\uE9E9"
+        const val SOUND = "\uE767"
+        const val LANGUAGE = "\uF2B7"
+        const val KEY = "\uE8D7"
+        const val MOON = "\uE708"
+        const val PICTURE = "\uE722"
+        const val SQUARES = "\uE8A9"
+        const val APP = "\uECAA"
+        const val BROOM = "\uEA99"
     }
 }

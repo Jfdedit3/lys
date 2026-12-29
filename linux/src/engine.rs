@@ -878,7 +878,7 @@ pub fn put_pages_in(panel: Option<Panel>) {
 /// Behind the pages that do not choose a color.
 pub const PAPER: u32 = 0xffff_ffff;
 /// The page of a tab. Its browser comes later, with `Event::Created`.
-pub fn create_page(tab: u64, url: &str, _private: bool) -> Option<BrowserView> {
+pub fn create_page(tab: u64, url: &str, _private: bool, _space: Option<&store::Space>) -> Option<BrowserView> {
     thread_local!(static CLIENT: Client = Handlers::new(
         Navigation::new(),
         Life::new(),

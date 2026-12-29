@@ -1,19 +1,26 @@
 //! Translation of pages on this computer, with the engine and the languages that Mozilla makes for Firefox.
 //! They are downloaded when a page needs them for the first time.
-use crate::{app::Event, app::post_for, crypto, engine::read_string, store};
+#[cfg(windows)]
+use crate::{app::Event, app::post_for, engine::read_string};
+use crate::{crypto, store};
 use ruzstd::decoding::StreamingDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(windows)]
 use std::{
     cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use std::{
     fs,
     io::Read,
     path::PathBuf,
-    rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
 };
+#[cfg(windows)]
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+#[cfg(windows)]
 use windows::{
     Foundation::Uri,
     Storage::Streams::{Buffer, DataReader, InputStreamOptions},
@@ -25,8 +32,9 @@ use windows::{
 const LISTS: &str = "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/";
 const FILES: &str = "https://firefox-settings-attachments.cdn.mozilla.net/";
 /// The only engine that works with `pages/bergamot.js`.
-const ENGINE: &str = "f38ef807636a7c994afedaab7ff8ffe0d590d21897f05139f747b80fd7bbe926";
+pub const ENGINE: &str = "f38ef807636a7c994afedaab7ff8ffe0d590d21897f05139f747b80fd7bbe926";
 /// Time without any text after which the engine gives its memory back.
+#[cfg(windows)]
 const IDLE: Duration = Duration::from_secs(90);
 /// No real file comes close. Nothing larger is read.
 const MAX_SIZE: usize = 200 << 20;
@@ -246,6 +254,11 @@ fn fetch_folder(m: &Missing, mut progress: impl FnMut(u64)) -> Option<u64> {
     fs::rename(&part, &to).ok()?;
     Some(before)
 }
+#[cfg(not(windows))]
+fn receive(url: &str, _progress: impl FnMut(u64)) -> Option<Vec<u8>> {
+    crate::desktop::download(url).filter(|v| v.len() <= MAX_SIZE)
+}
+#[cfg(windows)]
 fn receive(url: &str, mut progress: impl FnMut(u64)) -> Option<Vec<u8>> {
     let mut read = || -> Result<Vec<u8>> {
         let client = HttpClient::new()?;
@@ -273,6 +286,16 @@ fn hex(v: &[u8]) -> String {
 }
 
 // Engine
+/// What asks the engine to translate some texts of a tab.
+pub fn order(tab: u64, job: &Value, from: &str, to: &str, texts: &Value) -> Value {
+    let pairs = path(from, to).into_iter().filter_map(|(a, b)| {
+        let p = read_pair(&format!("{a}_{b}"))?;
+        Some(serde_json::json!({ "folder": format!("{a}_{b}"), "files": p.files, "precision": p.precision }))
+    });
+    let pairs: Vec<_> = pairs.collect();
+    serde_json::json!({ "tab": tab, "job": job, "pairs": pairs, "texts": texts })
+}
+#[cfg(windows)]
 #[derive(Default)]
 struct State {
     page: Option<(ICoreWebView2Controller, ICoreWebView2)>,
@@ -282,10 +305,12 @@ struct State {
     waiting: Vec<String>,
 }
 /// A page that nobody sees, in a process of its own, which translates for the tabs of a window.
+#[cfg(windows)]
 pub struct Translator {
     state: Rc<RefCell<State>>,
     last_used: Instant,
 }
+#[cfg(windows)]
 impl Drop for Translator {
     fn drop(&mut self) {
         let mut s = self.state.borrow_mut();
@@ -297,6 +322,7 @@ impl Drop for Translator {
         }
     }
 }
+#[cfg(windows)]
 impl Translator {
     pub fn new(env: &ICoreWebView2Environment, parent: HWND) -> Result<Self> {
         let state = Rc::new(RefCell::new(State::default()));
@@ -318,12 +344,7 @@ impl Translator {
     }
     /// The answer comes with `Event::Translated`.
     pub fn translate(&mut self, tab: u64, job: &Value, from: &str, to: &str, texts: &Value) {
-        let pairs = path(from, to).into_iter().filter_map(|(a, b)| {
-            let p = read_pair(&format!("{a}_{b}"))?;
-            Some(serde_json::json!({ "folder": format!("{a}_{b}"), "files": p.files, "precision": p.precision }))
-        });
-        let pairs: Vec<_> = pairs.collect();
-        self.tell(serde_json::json!({ "tab": tab, "job": job, "pairs": pairs, "texts": texts }));
+        self.tell(order(tab, job, from, to, texts));
     }
     /// Forgets the texts that a page no longer needs.
     pub fn cancel(&mut self, tab: u64) {
@@ -343,6 +364,7 @@ impl Translator {
         self.last_used.elapsed() > IDLE
     }
 }
+#[cfg(windows)]
 fn open(state: &Rc<RefCell<State>>, c: ICoreWebView2Controller) -> Result<()> {
     unsafe {
         c.SetBounds(RECT::default())?;

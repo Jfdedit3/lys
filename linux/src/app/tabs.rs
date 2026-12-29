@@ -220,6 +220,10 @@ impl App {
         if i >= self.session.spaces.len() || i == self.session.main.space {
             return;
         }
+        #[cfg(phone)]
+        if self.is_locked(i) {
+            return self.unlock_space(i);
+        }
         self.enter_space(i);
         let last = self.session.main.recent.get(i).copied().unwrap_or(0);
         let v = self.visible();
@@ -495,12 +499,14 @@ impl App {
         };
         let folder = |f: &Folder| json!({ "id": f.id, "name": f.name, "parent": f.parent, "closed": f.closed });
         let sign = |s: &Space| json!({ "name": s.name, "icon": SPACE_ICONS[s.icon % SPACE_ICONS.len()] });
-        let here = |x: &&Tab| x.saved.pinned || x.saved.space == space;
+        #[cfg(phone)]
+        let space = if self.is_locked(space) { usize::MAX } else { space };
+        let here = |x: &&Tab| space != usize::MAX && (x.saved.pinned || x.saved.space == space);
         let state = json!({
             "tabs": self.tabs.iter().filter(here).map(tab).collect::<Value>(),
             "folders": self.session.main.folders.iter().filter(|f| f.space == space).map(folder).collect::<Value>(),
             "spaces": self.session.spaces.iter().map(sign).collect::<Value>(), "most": MAX_SPACES,
-            "space": space, "active": self.active, "closed": !self.closed.is_empty(), "downloads": self.progress(),
+            "space": self.session.main.space, "active": self.active, "closed": !self.closed.is_empty(), "downloads": self.progress(),
         });
         self.send_side("state", state);
     }

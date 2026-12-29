@@ -99,7 +99,15 @@
     @container(max-width:500px){.anime{display:none}}
     @container(max-width:860px){.volume,.wide{display:none}.top,.bottom{padding:8px}}
     @container(max-width:560px){.time{display:none}}@container(max-width:400px){.jump,.float{display:none}}
-    @media(prefers-reduced-motion:reduce){.menu{animation:none}.wheel{animation-duration:3s!important}}`);
+    @media(prefers-reduced-motion:reduce){.menu{animation:none}.wheel{animation-duration:3s!important}}${T.touch?`
+    /* For fingers: larger, and without what the buttons of a phone already do. */
+    button{height:46px;min-width:46px}button:hover{background:none}svg{width:25px;height:25px}.offer{height:44px;border-radius:22px;font-size:14px}
+    .player{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.volume{display:none}
+    .seek{height:30px}.seek::-webkit-slider-thumb,.seek:is(:hover,:active,:focus-visible)::-webkit-slider-thumb{width:18px;height:18px;margin-top:-7px;transform:none}
+    .menu button{height:46px;font-size:15px}.jump span{font-size:9.5px}.jump svg{width:30px;height:30px}
+    @container(max-width:860px){.time{display:block;height:30px;padding:0 4px}}
+    @container(max-width:560px){.top,.bottom{padding:4px 6px}.sound{display:none}.row{gap:0}.row button{min-width:40px;padding:0 4px}}
+    @container(max-width:400px){.jump{display:grid}.time{font-size:12px}}`:''}`);
   // Lines, but for those of SOLID which are filled too.
   const ICONS={
     video:'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM10 9v6l5-3z',
@@ -236,7 +244,7 @@
   const show=(v,time=2500)=>{
     if(!offer){
       offer=box();
-      offer.button=key('video',T.video_player,()=>{const v=offered;hide();if(v)open(v)},'offer');
+      offer.button=key('video',T.video_player,()=>{const v=offered;hide();if(v)if(T.touch&&document.fullscreenEnabled){open(v,false,true);full(v)}else open(v)},'offer');
       offer.button.append(T.video_player);
       offer.root.append(offer.button);
     }
@@ -248,12 +256,13 @@
     timer=setTimeout(hide,time);
   };
   let last=0;
-  addEventListener('pointermove',e=>{
-    if(!T.offer||!e.isTrusted||e.pointerType==='touch'||shown||replacing||!known.size||e.timeStamp-last<80)return;
+  // A finger only shows it by touching the video.
+  addEventListener(T.touch?'pointerdown':'pointermove',e=>{
+    if(!T.offer||!e.isTrusted||e.pointerType==='touch'&&!T.touch||shown||replacing||!known.size||e.timeStamp-last<80)return;
     last=e.timeStamp;
     const on=v=>{const r=place(v);return (!v.paused||v.currentTime>0)&&r.right-r.left>=300&&r.bottom-r.top>=160&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom};
     const v=document.fullscreenElement?null:videos().find(on);
-    if(v)show(v);else if(offered)hide();
+    if(v)show(v,T.touch?4000:2500);else if(offered&&!e.composedPath().includes(offer?.host))hide();
   },{capture:true,passive:true});
   addEventListener('scroll',()=>offered&&hide(),{capture:true,passive:true});
 
@@ -767,9 +776,13 @@
   // A frame that may not use the full screen asks the page around it, whose frame then fills it.
   let askFull=null;
   const canFull=()=>document.fullscreenEnabled||!!askFull;
-  const full=()=>{
+  const full=(v=shown)=>{
     if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-    else if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(()=>{});
+    else if(document.fullscreenEnabled){
+      // A phone turns for a film, and not for a video that is taller than it is wide.
+      if(T.touch&&self===top)self.chrome?.webview?.postMessage('lys-wide'+(v?.videoWidth>v?.videoHeight?1:0));
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
     else askFull?.();
   };
   // The video that filled the screen from its place in the page, to which the keys then return.
@@ -818,14 +831,36 @@
       if(!inline||document.fullscreenElement)return full();
       open(v,false,document.fullscreenEnabled);full();back=v;
     };
+    // The phone puts what fills the screen in a small window.
+    const shrink=()=>{
+      const ask=()=>self.chrome?.webview?.postMessage('lys-float');
+      if(document.fullscreenElement)return ask();
+      document.addEventListener('fullscreenchange',()=>setTimeout(ask,400),{once:true});fill();
+    };
     const float=()=>{v.disablePictureInPicture=false;v.requestPictureInPicture().then(()=>close(),()=>say(T.no_video))};
     const other=()=>{const all=[...known].filter(x=>usable(x)&&(!isPicture(x)||x===v));return all[(all.indexOf(v)+1)%all.length]};
     const next=()=>{const x=other();if(x&&x!==v){v.pause();carry=true;open(x,inline);play.call(x).catch(()=>{})}};
 
     // The first click waits a moment, as it may be half of a double one.
     let click=0;
+    // One touch shows or hides the buttons, a second one at a side jumps, and a finger that stays goes twice as fast.
+    let wasIdle=false,touched=0,touchedAt=0,holding=0,usual=0;
+    const touch=e=>{
+      const r=player.getBoundingClientRect(),part=(e.clientX-r.left)/r.width,way=part<.35?-1:part>.65?1:0,again=e.timeStamp-touched<320&&way===touchedAt;
+      touched=again&&!way?0:e.timeStamp;touchedAt=way;
+      if(!menu.hidden)menu.hidden=true;
+      else if(again)way?jump(way*prefs.jump):toggle();
+      else if(!wasIdle&&!v.paused)click=setTimeout(()=>{if(shown===v&&!v.paused)player.classList.add('idle')},320);
+    };
+    const release=()=>{clearTimeout(holding);if(usual){v.playbackRate=usual;usual=0;touched=0}};
+    const press=()=>{
+      wasIdle=player.classList.contains('idle');
+      release();
+      holding=setTimeout(()=>{if(shown===v&&!v.paused&&!isLive()){usual=v.playbackRate;v.playbackRate=2;say('×2',1e6)}},500);
+    };
     const tap=e=>{
       if(!e.isTrusted)return;
+      if(T.touch){clearTimeout(click);return touch(e)}
       clearTimeout(click);
       if(!menu.hidden)menu.hidden=true;
       else if(e.detail<2)click=setTimeout(()=>{if(shown===v)toggle()},230);
@@ -925,6 +960,7 @@
       openMenu(settings,lines,lines[at]);
       wake();
     };
+    const canAnime=!T.touch||!!navigator.gpu;
     const anime=el('button',{title:T.player_anime,'aria-label':T.player_anime,'aria-haspopup':'menu','aria-pressed':false,class:'anime',onclick:e=>e.isTrusted&&chooseAnime()},'Anime4K');
     let canvas=null,stopAnime=()=>{},pressed=false;
     const chooseAnime=()=>{
@@ -968,7 +1004,9 @@
     // One that is moved goes through every level on its way down.
     on(volume,'pointerdown',()=>{loud=v.volume||loud});
     on(volume,'input',e=>e.isTrusted&&setVolume(volume.value/100));
-    const keys=[playKey,...jumps,soundKey,volume,time,el('span',{class:'gap'}),speed,anime,language,quality,settings,nextKey];
+    soundKey.classList.add('sound');
+    const keys=[playKey,...jumps,soundKey,volume,time,el('span',{class:'gap'}),speed,...canAnime?[anime]:[],language,quality,settings,nextKey];
+    if(T.touch&&self===top&&canFull())keys.push(key('float',T.float_video,shrink,'float'));
     if(document.pictureInPictureEnabled)keys.push(key('float',T.float_video,float,'float'));
     const fullKey=key('full',T.full_screen,fill);
     if(canFull())keys.push(fullKey);
@@ -976,7 +1014,7 @@
     const player=el('div',{class:inline?'player inline idle':'player',role:inline?'region':'dialog','aria-label':T.video_player,tabindex:-1},
       turning,
       el('div',{class:'top'},title,inline?key('site',T.player_site,()=>{left.set(v,9);close()}):key('close',T.close,()=>close())),
-      el('div',{class:'screen',onclick:tap,ondblclick:e=>e.isTrusted&&fill()},el('div',{class:'wheel','aria-hidden':'true'}),pulse,said),subtitles,
+      el('div',{class:'screen',onclick:tap,...T.touch?{onpointerdown:press,onpointerup:()=>{const held=usual;release();if(held)say('×'+held)},onpointercancel:release,oncontextmenu:e=>e.preventDefault()}:{ondblclick:e=>e.isTrusted&&fill()}},el('div',{class:'wheel','aria-hidden':'true'}),pulse,said),subtitles,
       el('div',{class:'bottom'},el('div',{class:'line'},seek,at),el('div',{class:'row'},...keys)),menu);
     inside.append(player);
     let sped=false;
@@ -1065,7 +1103,7 @@
     close=()=>{
       close=()=>{};
       stopAnime();applyAnime=applyLook=()=>{};
-      stop.abort();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearTimeout(turnWait);clearInterval(follow);lowerSkip();
+      stop.abort();release();clearTimeout(quiet);clearTimeout(idle);clearTimeout(click);clearTimeout(turnWait);clearInterval(follow);lowerSkip();
       if(inline){
         host.remove();veil(false);v.controls=before.controls;
         root.adoptedStyleSheets=[...root.adoptedStyleSheets].filter(s=>s!==instead);

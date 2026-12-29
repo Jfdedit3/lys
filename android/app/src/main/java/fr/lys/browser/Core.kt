@@ -10,6 +10,7 @@ object Core {
         System.loadLibrary("lys")
     }
 
+    @JvmStatic external fun key(key: ByteArray)
     @JvmStatic external fun start(about: String): String
     @JvmStatic external fun send(event: String): String
     @JvmStatic external fun icon(page: Int, png: ByteArray): String
@@ -24,8 +25,17 @@ object Core {
     @JvmStatic external fun hide(url: String, names: String): String?
     @JvmStatic external fun clean(url: String): String?
     @JvmStatic external fun port(): String
+    @JvmStatic external fun insecure(url: String)
 
-    private const val LARGEST = 64 shl 20
+    /** Gets what the library has finished on its own threads. */
+    @Volatile var listener: ((String) -> Unit)? = null
+
+    @JvmStatic
+    fun tell(event: String) {
+        listener?.invoke(event)
+    }
+
+    private const val LARGEST = 200 shl 20
 
     /** Called by the library, from its own threads. */
     @JvmStatic

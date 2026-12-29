@@ -11,13 +11,15 @@ shared!(
     blocker "../../src/blocker.rs",
     calculator "../../src/calculator.rs",
     colors "../../src/colors.rs",
-    crypto "../../linux/src/crypto.rs",
     i18n "../../src/i18n.rs",
     links "../../src/links.rs",
+    passwords "../../src/passwords.rs",
     shortcuts "../../src/shortcuts.rs",
     store "../../src/store.rs",
+    translate "../../src/translate.rs",
 );
 mod bridge;
+mod crypto;
 mod desktop;
 mod engine;
 
@@ -32,19 +34,46 @@ mod sync {
     pub const FILE: &str = "sync.json";
 }
 mod webtools {
-    /// Leaves out what comes before the first line that starts with a parenthesis. Sites do not have the object of
-    /// WebView2 here, but a port with a name that they cannot guess.
+    /// Leaves out what comes before the first line that starts with a parenthesis.
+    pub fn call(source: &str) -> String {
+        source[source.find("\n(").map_or(0, |i| i + 1)..].trim_end().trim_end_matches(';').into()
+    }
+    /// Sites do not have the object of WebView2 here, but a port with a name that they cannot guess.
+    pub fn with_port(code: &str) -> String {
+        let port = format!("window[{:?}]", crate::engine::port());
+        let names = ["window.chrome?.webview", "self.chrome?.webview", "window.chrome.webview", "chrome.webview"];
+        names.iter().fold(code.to_string(), |code, name| code.replace(name, &port))
+    }
+    /// The script that hides what the lists name, the only one that the blocker asks for.
     pub fn script(source: &str) -> &'static str {
         static GUARD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-        GUARD.get_or_init(|| {
-            let code = source[source.find("\n(").map_or(0, |i| i + 1)..].trim_end();
-            code.replace("window.chrome?.webview", &format!("window[{:?}]", crate::engine::port()))
-        })
+        GUARD.get_or_init(|| with_port(&call(source)))
+    }
+}
+/// Only Windows has passwords of other browsers to take.
+mod sqlite {
+    pub struct Db;
+    pub struct Row;
+    impl Row {
+        pub fn text(&self, _: i32) -> String {
+            String::new()
+        }
+        pub fn blob(&self, _: i32) -> Vec<u8> {
+            vec![]
+        }
+    }
+    impl Db {
+        pub fn open(_: &std::path::Path) -> Option<Self> {
+            None
+        }
+        pub fn each(&self, _: &str, _: Option<&str>, _: impl FnMut(Row)) -> Option<()> {
+            None
+        }
     }
 }
 mod feeds {
-    pub fn download(url: &str) -> Option<String> {
-        String::from_utf8(crate::desktop::download(url)?).ok()
+    pub fn download(url: &str) -> Result<String, ()> {
+        String::from_utf8(crate::desktop::download(url).ok_or(())?).map_err(drop)
     }
 }
 
@@ -82,6 +111,13 @@ fn begin(about: &Value) -> String {
     app::load();
     engine::post(Event::Ready);
     engine::run()
+}
+/// The key of the saved passwords, before the start.
+#[unsafe(no_mangle)]
+extern "system" fn Java_fr_lys_browser_Core_key<'a>(env: JNIEnv<'a>, _class: JClass<'a>, key: JByteArray<'a>) {
+    if let Ok(k) = env.convert_byte_array(key) {
+        crypto::set_key(&k);
+    }
 }
 /// Something happened. Returns what the app has to do.
 #[unsafe(no_mangle)]
@@ -198,6 +234,12 @@ extern "system" fn Java_fr_lys_browser_Core_clean<'a>(
     let clean = engine::clean(&url);
     write(&mut env, clean)
 }
+/// Lets a site go without encryption, once the user has said so.
+#[unsafe(no_mangle)]
+extern "system" fn Java_fr_lys_browser_Core_insecure<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>, url: JString<'a>) {
+    let url = read(&mut env, &url);
+    engine::allow_insecure(&url);
+}
 /// Name of the object that the scripts of the blocker talk to.
 #[unsafe(no_mangle)]
 extern "system" fn Java_fr_lys_browser_Core_port<'a>(mut env: JNIEnv<'a>, _class: JClass<'a>) -> jstring {
@@ -249,6 +291,37 @@ mod tests {
         // Unlike what another app opens.
         let v = say(json!({ "is": "outside", "url": "https://b.fr/" }));
         assert_eq!(named(&v, "create")[0]["private"], false);
+
+        // Passwords: offered once a site has accepted them, then filled in when the user agrees.
+        let b = state(&v)["page"].clone();
+        say(json!({ "is": "address", "page": b, "url": "https://b.fr/" }));
+        say(json!({ "is": "site", "page": b, "text": r#"nav-sent["me","p"]"# }));
+        let v = say(json!({ "is": "site", "page": b, "text": "nav-signed" }));
+        assert!(state(&v)["strip"]["text"].as_str().unwrap().contains("(me)"), "{v:?}");
+        let v = say(json!({ "is": "answer", "yes": true }));
+        assert!(state(&v)["strip"].is_null() && state(&v)["about"]["accounts"] == true, "{v:?}");
+        let v = say(json!({ "is": "site", "page": b, "text": "nav-login" }));
+        assert!(state(&v)["strip"]["text"].as_str().unwrap().contains("me"));
+        let v = say(json!({ "is": "answer", "yes": true }));
+        assert!(named(&v, "script")[0]["code"].as_str().unwrap().contains(r#"["https://b.fr","me","p"]"#));
+        assert!(!std::fs::read_to_string(folder.join("passwords.json")).unwrap().contains("\"p\""));
+
+        // What was answered to a site is remembered, unlike in private.
+        let asks = json!({ "is": "asks", "page": b, "number": 1, "origin": "https://b.fr/", "names": ["camera"] });
+        assert!(!state(&say(asks.clone()))["strip"].is_null());
+        let v = say(json!({ "is": "answer", "yes": false }));
+        assert_eq!(named(&v, "answer")[0]["yes"], false);
+        let v = say(asks);
+        assert!(named(&v, "answer")[0]["yes"] == false && named(&v, "state").is_empty(), "{v:?}");
+
+        // The zoom goes with the site, and the player with the choice of the user.
+        let v = say(json!({ "is": "zoom", "by": 1 }));
+        assert_eq!(named(&v, "settle").iter().find(|o| o["page"] == b).unwrap()["zoom"], 110);
+        say(json!({ "is": "site", "page": b, "text": "nav-video1" }));
+        let v = say(json!({ "is": "site", "page": b, "text": "nav-replace" }));
+        assert!(!state(&v)["strip"].is_null() && state(&v)["about"]["video"] == true);
+        let v = say(json!({ "is": "answer", "yes": true }));
+        assert!(named(&v, "script")[0]["code"].as_str().unwrap().contains("lys-player-replace"));
 
         // The settings give their place back to the tab that was there.
         say(json!({ "is": "command", "name": "settings" }));

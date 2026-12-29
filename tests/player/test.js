@@ -7,8 +7,9 @@ const root = path.join(__dirname, '../..');
 const texts = { ...JSON.parse(fs.readFileSync(root + '/locales/en.json')), offer: true };
 // As `script` and `player_script` do in Lys. The shadow roots are open here, to look inside.
 const source = fs.readFileSync(root + '/pages/player.js', 'utf8').replaceAll("mode:'closed'", "mode:'open'");
-const script = `if(self===top)(self.chrome??={}).webview={postMessage:m=>(self.told??=[]).push(m)};
+const made = texts => `if(self===top)(self.chrome??={}).webview={postMessage:m=>(self.told??=[]).push(m)};
   ${source.slice(source.indexOf('\n(') + 1).trim()}(${JSON.stringify(texts)})`;
+const script = made(texts), touchScript = made({ ...texts, touch: true });
 
 const video = (more = '') => `<video id=v src=/video.webm autoplay muted width=800 height=450 ${more}></video>`;
 const frame = (page, more = 'allow="autoplay;fullscreen"') => `<iframe id=f style="width:900px;height:500px" src="//localhost:PORT/${page}" ${more}></iframe>`;
@@ -41,6 +42,8 @@ const pages = {
   // Another site that does not let its video be read.
   protectedVideo: video(),
   controls: video(),
+  // On a phone.
+  touch: `<title>Film</title><meta name=viewport content="width=device-width"><video id=v src=/video.webm autoplay muted loop style="width:100%"></video><p id=below>Text</p>`,
   settings: `${video()}<script>const t=v.addTextTrack('subtitles');t.mode='showing';t.addCue(new VTTCue(0,19,'Hello'))</script><div class=vjs-text-track-display>Hello</div>`,
   settingsFrame: frame('one'),
   // Netflix and Prime Video start the next episode by themselves.
@@ -151,6 +154,37 @@ const tests = {
     await is('the next episode fades in', () => self.faded);
     await is('and its title is shown', () => document.querySelector('lys-player').shadowRoot.querySelector('.title').textContent === 'Episode 2');
     await is('then the picture comes back', () => !document.querySelector('lys-player').shadowRoot.querySelector('.turn.on') && !v.paused);
+  },
+  async touch(p, is) {
+    const player = '(()=>document.querySelector("lys-player").shadowRoot.querySelector(".player"))()';
+    const at = async part => { const { width, height } = await p.evaluate(() => ({ width: innerWidth, height: innerHeight })); await p.touchscreen.tap(width * part, height / 2); };
+    await p.evaluate(() => { v.loop = false; });
+    await p.touchscreen.tap(195, 100);
+    await is('a finger on the video shows the button', () => !!document.querySelector('lys-player')?.shadowRoot.querySelector('.offer'));
+    await p.locator('lys-player .offer').tap();
+    await is('which fills the screen', () => !!document.fullscreenElement && v.matches(':popover-open') && !v.paused);
+    await is('and Lys is told how to turn', () => told.includes('lys-wide1'));
+    if (process.env.PICTURES) await p.screenshot({ path: process.env.PICTURES + '/touch.png' });
+    await p.waitForTimeout(400);
+    await at(.5);
+    await is('a touch hides the buttons, and does not pause', `${player}.matches('.idle') && !v.paused`);
+    await at(.5);
+    await is('another one shows them', `!${player}.matches('.idle') && !v.paused`);
+    await p.waitForTimeout(400);
+    const before = await p.evaluate(() => v.currentTime);
+    await at(.9); await at(.9);
+    await is('two touches at the side jump', `v.currentTime > ${before} + 5`);
+    await p.waitForTimeout(500);
+    await at(.5); await at(.5);
+    await is('two in the middle pause', () => v.paused);
+    await p.evaluate(() => { v.currentTime = 0; return v.play(); });
+    const finger = await p.context().newCDPSession(p);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 400 }] });
+    await is('a finger that stays goes faster', () => v.playbackRate === 2);
+    await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await is('until it leaves', () => v.playbackRate === 1);
+    await p.evaluate(() => document.exitFullscreen());
+    await is('the player goes with the full screen', () => !document.querySelector('lys-player,[data-lys-player],[popover]'));
   },
   async two(p, is) {
     await p.evaluate(() => w.play());
@@ -551,7 +585,8 @@ const tests = {
       '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
   });
   const run = async ([name, test]) => {
-    const p = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+    const phone = name.startsWith('touch');
+    const p = await browser.newPage(phone ? { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1100, height: 700 } });
     const say = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', `${name}: ${what}`); if (!ok) failed++; };
     p.on('pageerror', e => say(false, e.message));
     p.replace = on => p.evaluate(on => { dispatchEvent(new CustomEvent('lys-player-replace', { detail: on })); }, on);
@@ -572,7 +607,7 @@ const tests = {
       await p.waitForTimeout(400);
     };
     try {
-      await p.addInitScript(script);
+      await p.addInitScript(phone ? touchScript : script);
       await p.goto(`http://127.0.0.1:${server.address().port}/${name}`);
       for (const f of p.frames()) await f.waitForFunction(() => [...document.querySelectorAll('video[autoplay]')].every(v => v.currentTime > 0));
       // Without a sound, a short video is only a preview.

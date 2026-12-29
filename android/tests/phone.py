@@ -344,6 +344,126 @@ def comes_back():
     wait("Bonjour Lys")
 
 
+def tool(name):
+    tap("Menu")
+    tap("Outils de la page")
+    tap(name)
+
+
+def visit(page, sign):
+    tap("Nouvel onglet")
+    go(f"localhost:8099/{page}")
+    wait(sign)
+
+
+def plays_videos():
+    visit("video.html", "Un film")
+    tap("jouer")
+    wait("Mettre le lecteur Lys à la place de celui du site ?")
+    picture("30_player_ask")
+    tap("Toujours sur ce site")
+    wait(re.compile("lecteur Lys"))
+    time.sleep(1)
+    picture("31_player_inline")
+    # The button of the player that fills the screen, while it shows.
+    n = wait("Un film")
+    x, y = middle(n)
+    shell(f"input tap 300 {y + 300}")
+    tap("Plein écran")
+    time.sleep(2)
+    picture("32_player_full")
+    # The film goes on in a small window.
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    picture("33_player_float")
+    start()
+    time.sleep(2)
+    back()
+    wait("Un film")
+
+
+def keeps_passwords():
+    visit("login.html", "Connexion")
+    tap("nom")
+    shell("input text marie")
+    tap("secret")
+    shell("input text motdepasse")
+    shell("input keyevent KEYCODE_ENTER")
+    wait("bienvenue marie")
+    wait(re.compile(r"Enregistrer le mot de passe \(marie\)"))
+    picture("34_password")
+    tap("Enregistrer")
+    tap("Recharger")
+    tap("nom")
+    tap("Autoriser")
+    wait("rempli : marie 10")
+    picture("35_filled")
+    back()
+
+
+def reads_articles():
+    visit("article.html", "The old lighthouse")
+    tool("Mode lecture")
+    wait("Fermer")
+    time.sleep(1)
+    picture("36_reader")
+    tap("Fermer")
+
+
+def hides_elements():
+    tool("Cacher un élément de la page")
+    tap("Encart gênant")
+    picture("37_pick")
+    tap("Cacher")
+    gone("Encart gênant")
+    tap("Recharger")
+    time.sleep(2)
+    gone("Encart gênant")
+
+
+def translates_pages():
+    tool("Traduire la page")
+    wait(re.compile("Langue à télécharger une fois"), 60)
+    picture("38_language")
+    tap("Télécharger et traduire")
+    wait(re.compile("phare", re.IGNORECASE), 240)
+    picture("39_translated")
+
+
+def shows_the_tools():
+    tap("Menu")
+    tap("Outils de la page")
+    picture("40_tools")
+    tap("QR code de l'adresse")
+    time.sleep(1)
+    picture("41_code")
+    back()
+    tool("Capturer la partie visible")
+    time.sleep(2)
+    tap("Menu")
+    tap("Agrandir")
+    time.sleep(1)
+    picture("42_larger")
+    tap("Menu")
+    tap("Réduire")
+
+
+def shows_more_settings():
+    tap("Menu")
+    tap("Réglages")
+    wait("Général")
+    for i, name in enumerate(["Mots de passe", "Autorisations des sites", "Pages web", "Espaces"]):
+        tap("Chercher un réglage")
+        shell("input keyevent KEYCODE_MOVE_END")
+        for _ in range(12):
+            shell("input keyevent KEYCODE_DEL")
+        shell("input text " + ["marie", "Position", "lecteur", "Verrouiller"][i])
+        time.sleep(1.5)
+        back()
+        picture(f"5{i}_settings")
+    back()
+
+
 def turns():
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 1")
@@ -365,7 +485,8 @@ adb("logcat", "-b", "all", "-c")
 for f in [
     opens_a_link, blocks_ads, keeps_a_favorite, refuses_traps, asks_for_the_position, follows_links,
     shows_the_menu_of_a_link, finds_words, downloads, opens_a_new_tab, lists_the_tabs, shows_the_settings,
-    shows_the_history, forgets_private_tabs, explains_errors, comes_back, turns,
+    shows_the_history, forgets_private_tabs, plays_videos, keeps_passwords, reads_articles, hides_elements,
+    translates_pages, shows_the_tools, shows_more_settings, explains_errors, comes_back, turns,
 ]:  # fmt: skip
     step(f)
 crashes = [c for c in adb("logcat", "-b", "crash", "-d").splitlines() if c.strip()]
