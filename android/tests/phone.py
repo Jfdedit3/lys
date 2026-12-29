@@ -504,7 +504,7 @@ def locks_a_space():
     picture("60_lock_setting")
     # The switch is at the end of its line.
     x, y = middle(wait("Verrouiller cet espace"))
-    shell(f"input tap 970 {y + 60}")
+    shell(f"input tap 970 {y + 110}")
     time.sleep(3)
     picture("61_lock_asks")
     shell("input text 1234; input keyevent KEYCODE_ENTER")
@@ -545,6 +545,8 @@ assert "Success" in answer, answer
 shell(f"cmd locale set-app-locales {app} --locales fr-FR")
 for scale in ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]:
     shell(f"settings put global {scale} 0")
+# Android explains the full screen the first time.
+shell("settings put secure immersive_mode_confirmations confirmed")
 adb("logcat", "-b", "all", "-c")
 for f in [
     opens_a_link, blocks_ads, keeps_a_favorite, refuses_traps, asks_for_the_position, follows_links,
