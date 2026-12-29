@@ -43,6 +43,7 @@ const pages = {
   protectedVideo: video(),
   controls: video(),
   // On a phone.
+  touchInside: `<meta name=viewport content="width=device-width"><h1>Film</h1><video id=v src=/video.webm autoplay muted loop controls style="width:100%"></video><p id=below>Text</p>`,
   touch: `<title>Film</title><meta name=viewport content="width=device-width"><video id=v src=/video.webm autoplay muted loop style="width:100%"></video><p id=below>Text</p>`,
   settings: `${video()}<script>const t=v.addTextTrack('subtitles');t.mode='showing';t.addCue(new VTTCue(0,19,'Hello'))</script><div class=vjs-text-track-display>Hello</div>`,
   settingsFrame: frame('one'),
@@ -185,6 +186,20 @@ const tests = {
     await is('until it leaves', () => v.playbackRate === 1);
     await p.evaluate(() => document.exitFullscreen());
     await is('the player goes with the full screen', () => !document.querySelector('lys-player,[data-lys-player],[popover]'));
+  },
+  async touchInside(p, is) {
+    const player = '(()=>document.querySelector("lys-player[placed]").shadowRoot.querySelector(".player"))()';
+    await p.evaluate(() => { v.muted = false; });
+    await p.touchscreen.tap(195, 500);
+    await p.replace(true);
+    await is('it takes the place of the one of the site', () => !!document.querySelector('lys-player[placed]'));
+    const at = await p.locator('#v').boundingBox();
+    await p.touchscreen.tap(195, at.y + 80);
+    await p.waitForTimeout(600);
+    await is('the buttons stay after a touch', `!${player}.matches('.idle') && !v.paused`);
+    if (process.env.PICTURES) await p.screenshot({ path: process.env.PICTURES + '/inside.png' });
+    await p.locator('lys-player button[title="Full screen"]').tap();
+    await is('one of them fills the screen', () => !!document.fullscreenElement && v.matches(':popover-open'));
   },
   async two(p, is) {
     await p.evaluate(() => w.play());

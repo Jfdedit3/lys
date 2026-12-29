@@ -25,4 +25,11 @@ for abi in ${ABIS:-arm64-v8a armeabi-v7a x86_64}; do
   cargo build --locked --release --target "$target"
   install -Dm 644 "${CARGO_TARGET_DIR:-target}/$target/release/liblys.so" "app/src/main/jniLibs/$abi/liblys.so"
 done
+# What Lys is made of goes with it.
+{
+  python3 ../linux/licenses.py
+  printf '%s\nAndroidX and Kotlin - Apache-2.0\n' "$(printf '=%.0s' {1..80})"
+  printf '%s\nFluent System Icons\n' "$(printf '=%.0s' {1..80})"
+  cat ../linux/assets/icons.LICENSE
+} > app/src/main/assets/LICENSES.txt
 gradle --console=plain "assemble${kind^}"

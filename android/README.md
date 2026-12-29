@@ -42,19 +42,23 @@ certificate, so the key must never change.
 | `src/lib.rs` | What the app can call |
 | `src/engine.rs` | Events and orders, and the parts of the engine that the shared code holds |
 | `src/window.rs` | What the app shows around the page |
+| `src/site.rs` | What Windows does with sites: player, passwords, reading, translation, permissions, locked spaces, new versions |
 | `src/desktop.rs`, `src/bridge.rs` | The phone, and the pages of Lys |
 | `strings.json` | Texts that only Android has |
 | `app/src/main/java/.../MainActivity.kt` | Follows the orders |
 | `app/src/main/java/.../Page.kt` | A tab, and the filter of its requests |
 | `app/src/main/java/.../Look.kt` | Bars, menus and panels |
 | `app/src/main/java/.../Downloads.kt`, `Asks.kt` | Downloads, and what sites ask for |
+| `app/src/main/java/.../Secrets.kt` | Key of the passwords, and the finger of the user |
+| `app/src/main/java/.../Voices.kt`, `Updates.kt` | Voices of the phone, and new versions |
 | `app/src/main/assets/icons.ttf` | `../linux/assets/icons.woff2`, in the format that Android reads |
 
 Sites never share a web view with a page of Lys, and only the latter can talk to the library.
 
 ## Not there yet
 
-- Passwords (those of Android work), sync, extensions, import, split views
-- Video player, reading mode, translation, screenshots
-- New versions: the app has to be installed again by hand
+- Split views, glances, live folders, profiles, favorites of a space, writing on PDF files, addresses of another DNS or proxy
+- Account and sync, which wait for the server on Windows too
 - What goes away when Lys closes goes when it starts again, as Android does not tell when an app closes
+
+A web view has neither extensions nor notifications of sites.

@@ -489,6 +489,45 @@ def shows_more_settings():
     back()
 
 
+def locks_a_space():
+    shell("locksettings set-pin 1234")
+    shell(f"am force-stop {app}")
+    start()
+    time.sleep(3)
+    tap("Menu", 40)
+    tap("Réglages")
+    wait("Général")
+    field(0)
+    shell("input text Verrouiller")
+    time.sleep(1.5)
+    back()
+    picture("60_lock_setting")
+    # The switch is at the end of its line.
+    x, y = middle(wait("Verrouiller cet espace"))
+    shell(f"input tap 970 {y + 60}")
+    time.sleep(3)
+    picture("61_lock_asks")
+    shell("input text 1234; input keyevent KEYCODE_ENTER")
+    time.sleep(2)
+    shell("input keyevent KEYCODE_HOME")
+    time.sleep(2)
+    start()
+    wait("Perso est verrouillé")
+    picture("62_locked")
+    tap("Onglets")
+    gone(TEST_TAB)
+    back()
+    tap("Déverrouiller")
+    time.sleep(3)
+    shell("input text 1234; input keyevent KEYCODE_ENTER")
+    time.sleep(2)
+    gone("Perso est verrouillé")
+    tap("Onglets")
+    wait(TEST_TAB)
+    back()
+    shell("locksettings clear --old 1234")
+
+
 def turns():
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 1")
@@ -511,7 +550,7 @@ for f in [
     opens_a_link, blocks_ads, keeps_a_favorite, refuses_traps, asks_for_the_position, follows_links,
     shows_the_menu_of_a_link, finds_words, downloads, opens_a_new_tab, lists_the_tabs, shows_the_settings,
     shows_the_history, forgets_private_tabs, plays_videos, keeps_passwords, reads_articles, hides_elements,
-    translates_pages, shows_the_tools, shows_more_settings, explains_errors, comes_back, turns,
+    translates_pages, shows_the_tools, shows_more_settings, explains_errors, comes_back, turns, locks_a_space,
 ]:  # fmt: skip
     step(f)
 crashes = [c for c in adb("logcat", "-b", "crash", "-d").splitlines() if c.strip()]

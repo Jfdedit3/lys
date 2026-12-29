@@ -15,7 +15,11 @@
     "update_waiting": "Lys {0} est prêt",
     "player_button_hint": "Lys repère les vidéos en cours de lecture. Touche l'une d'elles pour l'ouvrir dans son propre lecteur.",
     "passwords_no_hello": "Ton téléphone n'a pas de verrouillage de l'écran, donc cette liste n'est pas protégée. Tu peux en ajouter un dans ses paramètres.",
-    "use_account": "Se connecter avec {0} ?"
+    "use_account": "Se connecter avec {0} ?",
+    "space_lock_hint": "Ton doigt, ton visage ou ton code est demandé à chaque entrée. Les onglets sont cachés, mais Lys ne chiffre pas les fichiers de ce téléphone.",
+    "space_locked_hint": "Ses onglets restent cachés tant que ton téléphone ne t'a pas reconnu",
+    "passwords_locked": "Ton téléphone vérifie que c'est toi avant de les afficher",
+    "space_lock_none": "Ajoute d'abord un verrouillage de l'écran dans les paramètres du téléphone"
   },
   "en": {
     "private_tab": "New private tab",
@@ -33,7 +37,11 @@
     "update_waiting": "Lys {0} is ready",
     "player_button_hint": "Lys notices the videos that play. Touch one to open it in its own player.",
     "passwords_no_hello": "Your phone has no screen lock, so this list is not protected. You can add one in its settings.",
-    "use_account": "Sign in as {0}?"
+    "use_account": "Sign in as {0}?",
+    "space_lock_hint": "Your finger, your face or your code is asked for each time you enter. Tabs are hidden, but the files on this phone are not encrypted by Lys.",
+    "space_locked_hint": "Its tabs stay hidden until your phone has recognized you",
+    "passwords_locked": "Your phone checks that it is you before they show",
+    "space_lock_none": "First add a screen lock in the settings of the phone"
   },
   "es": {
     "private_tab": "Nueva pestaña privada",
@@ -51,7 +59,11 @@
     "update_waiting": "Lys {0} está listo",
     "player_button_hint": "Lys detecta los vídeos en reproducción. Toca uno para abrirlo en su propio reproductor.",
     "passwords_no_hello": "Tu teléfono no tiene bloqueo de pantalla, así que esta lista no está protegida. Puedes añadirlo en sus ajustes.",
-    "use_account": "¿Iniciar sesión como {0}?"
+    "use_account": "¿Iniciar sesión como {0}?",
+    "space_lock_hint": "Se pide tu dedo, tu cara o tu código cada vez que entras. Las pestañas se ocultan, pero Lys no cifra los archivos de este teléfono.",
+    "space_locked_hint": "Sus pestañas siguen ocultas hasta que tu teléfono te reconozca",
+    "passwords_locked": "Tu teléfono comprueba que eres tú antes de mostrarlas",
+    "space_lock_none": "Añade primero un bloqueo de pantalla en los ajustes del teléfono"
   },
   "de": {
     "private_tab": "Neuer privater Tab",
@@ -69,7 +81,11 @@
     "update_waiting": "Lys {0} ist bereit",
     "player_button_hint": "Lys erkennt laufende Videos. Tippe auf eines, um es im eigenen Player zu öffnen.",
     "passwords_no_hello": "Dein Handy hat keine Displaysperre, daher ist diese Liste nicht geschützt. Du kannst sie in den Einstellungen einrichten.",
-    "use_account": "Als {0} anmelden?"
+    "use_account": "Als {0} anmelden?",
+    "space_lock_hint": "Bei jedem Öffnen wird nach Finger, Gesicht oder Code gefragt. Die Tabs sind verborgen, aber Lys verschlüsselt die Dateien auf diesem Handy nicht.",
+    "space_locked_hint": "Die Tabs bleiben verborgen, bis dein Handy dich erkannt hat",
+    "passwords_locked": "Dein Handy prüft, ob du es bist, bevor sie angezeigt werden",
+    "space_lock_none": "Richte zuerst in den Einstellungen des Handys eine Displaysperre ein"
   },
   "it": {
     "private_tab": "Nuova scheda privata",
@@ -87,7 +103,11 @@
     "update_waiting": "Lys {0} è pronto",
     "player_button_hint": "Lys rileva i video in riproduzione. Toccane uno per aprirlo nel suo lettore.",
     "passwords_no_hello": "Il telefono non ha un blocco schermo, quindi questo elenco non è protetto. Puoi aggiungerlo nelle impostazioni.",
-    "use_account": "Accedere come {0}?"
+    "use_account": "Accedere come {0}?",
+    "space_lock_hint": "A ogni accesso vengono chiesti il dito, il volto o il codice. Le schede sono nascoste, ma Lys non cifra i file di questo telefono.",
+    "space_locked_hint": "Le sue schede restano nascoste finché il telefono non ti riconosce",
+    "passwords_locked": "Il telefono verifica che sei tu prima di mostrarle",
+    "space_lock_none": "Aggiungi prima un blocco schermo nelle impostazioni del telefono"
   },
   "pt": {
     "private_tab": "Nova aba privada",
@@ -105,7 +125,11 @@
     "update_waiting": "O Lys {0} está pronto",
     "player_button_hint": "O Lys detecta os vídeos em reprodução. Toque em um deles para abri-lo no próprio player.",
     "passwords_no_hello": "Seu telefone não tem bloqueio de tela, então esta lista não está protegida. Você pode adicioná-lo nas configurações.",
-    "use_account": "Entrar como {0}?"
+    "use_account": "Entrar como {0}?",
+    "space_lock_hint": "Seu dedo, seu rosto ou seu código é pedido a cada entrada. As abas ficam ocultas, mas o Lys não criptografa os arquivos deste telefone.",
+    "space_locked_hint": "As abas continuam ocultas até o telefone reconhecer você",
+    "passwords_locked": "O telefone verifica se é você antes de mostrá-las",
+    "space_lock_none": "Adicione primeiro um bloqueio de tela nas configurações do telefone"
   },
   "pl": {
     "private_tab": "Nowa karta prywatna",
@@ -123,7 +147,11 @@
     "update_waiting": "Lys {0} jest gotowy",
     "player_button_hint": "Lys wykrywa odtwarzane filmy. Dotknij jednego z nich, aby otworzyć go we własnym odtwarzaczu.",
     "passwords_no_hello": "Telefon nie ma blokady ekranu, więc ta lista nie jest chroniona. Możesz ją dodać w ustawieniach.",
-    "use_account": "Zalogować jako {0}?"
+    "use_account": "Zalogować jako {0}?",
+    "space_lock_hint": "Przy każdym wejściu potrzebny jest palec, twarz lub kod. Karty są ukryte, ale Lys nie szyfruje plików w tym telefonie.",
+    "space_locked_hint": "Karty pozostają ukryte, dopóki telefon cię nie rozpozna",
+    "passwords_locked": "Telefon sprawdza, czy to ty, zanim je pokaże",
+    "space_lock_none": "Najpierw dodaj blokadę ekranu w ustawieniach telefonu"
   },
   "ru": {
     "private_tab": "Новая приватная вкладка",
@@ -141,7 +169,11 @@
     "update_waiting": "Lys {0} готов",
     "player_button_hint": "Lys замечает воспроизводимые видео. Коснитесь одного из них, чтобы открыть его в собственном плеере.",
     "passwords_no_hello": "На телефоне нет блокировки экрана, поэтому список не защищён. Её можно включить в настройках.",
-    "use_account": "Войти как {0}?"
+    "use_account": "Войти как {0}?",
+    "space_lock_hint": "При каждом входе нужны палец, лицо или код. Вкладки скрыты, но Lys не шифрует файлы на этом телефоне.",
+    "space_locked_hint": "Вкладки скрыты, пока телефон вас не узнает",
+    "passwords_locked": "Телефон проверяет, что это вы, прежде чем показать их",
+    "space_lock_none": "Сначала включите блокировку экрана в настройках телефона"
   },
   "tr": {
     "private_tab": "Yeni gizli sekme",
@@ -159,7 +191,11 @@
     "update_waiting": "Lys {0} hazır",
     "player_button_hint": "Lys oynatılan videoları algılar. Kendi oynatıcısında açmak için birine dokunun.",
     "passwords_no_hello": "Telefonunuzda ekran kilidi olmadığı için bu liste korunmuyor. Ayarlardan ekleyebilirsiniz.",
-    "use_account": "{0} olarak oturum açılsın mı?"
+    "use_account": "{0} olarak oturum açılsın mı?",
+    "space_lock_hint": "Her girişte parmağınız, yüzünüz veya kodunuz istenir. Sekmeler gizlenir, ancak Lys bu telefondaki dosyaları şifrelemez.",
+    "space_locked_hint": "Telefonunuz sizi tanıyana kadar sekmeleri gizli kalır",
+    "passwords_locked": "Telefonunuz, bunları göstermeden önce siz olduğunuzu doğrular",
+    "space_lock_none": "Önce telefonun ayarlarından bir ekran kilidi ekleyin"
   },
   "ja": {
     "private_tab": "新しいプライベートタブ",
@@ -177,7 +213,11 @@
     "update_waiting": "Lys {0} の準備ができました",
     "player_button_hint": "Lys は再生中の動画を検出します。動画をタップすると、専用プレーヤーで開けます。",
     "passwords_no_hello": "スマートフォンに画面ロックがないため、このリストは保護されていません。設定で追加できます。",
-    "use_account": "{0} でログインしますか？"
+    "use_account": "{0} でログインしますか？",
+    "space_lock_hint": "開くたびに指紋、顔、またはコードを確認します。タブは隠れますが、Lys はこのスマートフォンのファイルを暗号化しません。",
+    "space_locked_hint": "スマートフォンが本人を確認するまで、タブは隠れたままです",
+    "passwords_locked": "表示する前に、スマートフォンが本人を確認します",
+    "space_lock_none": "先にスマートフォンの設定で画面ロックを追加してください"
   },
   "ko": {
     "private_tab": "새 비공개 탭",
@@ -195,7 +235,11 @@
     "update_waiting": "Lys {0}이(가) 준비되었습니다",
     "player_button_hint": "Lys가 재생 중인 동영상을 감지합니다. 동영상을 탭하면 전용 플레이어로 열 수 있습니다.",
     "passwords_no_hello": "휴대전화에 화면 잠금이 없어 이 목록은 보호되지 않습니다. 설정에서 추가할 수 있습니다.",
-    "use_account": "{0}(으)로 로그인할까요?"
+    "use_account": "{0}(으)로 로그인할까요?",
+    "space_lock_hint": "들어갈 때마다 지문, 얼굴 또는 코드를 확인합니다. 탭은 숨겨지지만 Lys는 이 휴대전화의 파일을 암호화하지 않습니다.",
+    "space_locked_hint": "휴대전화가 본인을 확인할 때까지 탭이 숨겨집니다",
+    "passwords_locked": "표시하기 전에 휴대전화가 본인인지 확인합니다",
+    "space_lock_none": "먼저 휴대전화 설정에서 화면 잠금을 추가하세요"
   },
   "zh": {
     "private_tab": "新建隐私标签页",
@@ -213,7 +257,11 @@
     "update_waiting": "Lys {0} 已准备好",
     "player_button_hint": "Lys 会检测正在播放的视频。点按视频即可在专用播放器中打开。",
     "passwords_no_hello": "手机没有屏幕锁定，因此此列表不受保护。你可以在设置中添加。",
-    "use_account": "以 {0} 的身份登录？"
+    "use_account": "以 {0} 的身份登录？",
+    "space_lock_hint": "每次进入都需要指纹、面容或密码。标签页会隐藏，但 Lys 不会加密这部手机上的文件。",
+    "space_locked_hint": "在手机确认是你之前，其标签页保持隐藏",
+    "passwords_locked": "显示之前，手机会确认是你本人",
+    "space_lock_none": "请先在手机设置中添加屏幕锁定"
   },
   "ar": {
     "private_tab": "علامة تبويب خاصة جديدة",
@@ -231,6 +279,10 @@
     "update_waiting": "Lys {0} جاهز",
     "player_button_hint": "يكتشف Lys مقاطع الفيديو قيد التشغيل. المس أحدها لفتحه في مشغّله الخاص.",
     "passwords_no_hello": "لا يوجد قفل شاشة على هاتفك، لذا فهذه القائمة غير محمية. يمكنك إضافته من الإعدادات.",
-    "use_account": "تسجيل الدخول باسم {0}؟"
+    "use_account": "تسجيل الدخول باسم {0}؟",
+    "space_lock_hint": "يُطلب إصبعك أو وجهك أو رمزك عند كل دخول. تُخفى علامات التبويب، لكن Lys لا يشفّر ملفات هذا الهاتف.",
+    "space_locked_hint": "تبقى علامات التبويب مخفية حتى يتعرف عليك هاتفك",
+    "passwords_locked": "يتحقق هاتفك من أنك أنت قبل عرضها",
+    "space_lock_none": "أضف أولًا قفل شاشة من إعدادات الهاتف"
   }
 }

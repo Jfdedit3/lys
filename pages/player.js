@@ -1182,7 +1182,8 @@
       // The site must not take the clicks for its own player.
       for(const name of ['click','dblclick','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend'])on(host,name,e=>e.stopPropagation());
       on(host,'pointerdown',()=>{if(!host.contains(document.activeElement)&&!inside.activeElement)player.focus({preventScroll:true})});
-      on(host,'pointerleave',()=>{if(!v.paused&&!dragging&&menu.hidden)player.classList.add('idle')});
+      // A finger always leaves.
+      on(host,'pointerleave',e=>{if(e.pointerType!=='touch'&&!v.paused&&!dragging&&menu.hidden)player.classList.add('idle')});
       const sizes=new ResizeObserver(fit);
       sizes.observe(area||v);stop.signal.addEventListener('abort',()=>sizes.disconnect());
     }else{

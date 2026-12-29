@@ -1,4 +1,4 @@
-"""Prints the licenses of the crates that are in Lys for Linux. A crate without the text gets the usual one."""
+"""Prints the licenses of the crates that are in Lys for Linux, or for Android from its folder. A crate without the text gets the usual one."""
 
 import json
 import pathlib
@@ -37,7 +37,7 @@ def texts(package):
 
 command = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "x86_64-unknown-linux-gnu"]
 for package in json.loads(subprocess.check_output(command))["packages"]:
-    if package["name"] == "lys":
+    if package["name"] in ("lys", "lys-android"):
         continue
     print("=" * 80)
     print(package["name"], package["version"], "-", package["license"] or "see below")
