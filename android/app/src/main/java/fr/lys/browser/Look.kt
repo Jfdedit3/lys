@@ -841,6 +841,8 @@ class Look(private val app: MainActivity) {
         full = view to callback
         view.setBackgroundColor(Color.BLACK)
         root.addView(view, MATCH_PARENT, MATCH_PARENT)
+        // Who does not see the screen must not find what is behind.
+        column.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         turn()
         app.window.insetsController?.let {
             it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -858,6 +860,7 @@ class Look(private val app: MainActivity) {
         full = null
         isWide = false
         root.removeView(view)
+        column.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         app.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         app.window.insetsController?.show(WindowInsets.Type.systemBars())
         callback.onCustomViewHidden()

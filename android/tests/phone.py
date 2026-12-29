@@ -502,9 +502,7 @@ def locks_a_space():
     time.sleep(1.5)
     back()
     picture("60_lock_setting")
-    # The switch is at the end of its line.
-    x, y = middle(wait("Verrouiller cet espace"))
-    shell(f"input tap 970 {y + 110}")
+    tap("Verrouiller cet espace")
     time.sleep(3)
     picture("61_lock_asks")
     shell("input text 1234; input keyevent KEYCODE_ENTER")
