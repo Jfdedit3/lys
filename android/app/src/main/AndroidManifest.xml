@@ -12,8 +12,6 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- For the new versions of Lys, once the user agrees. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <permission android:name="${applicationId}.INSTALL" android:protectionLevel="signature" />
-    <uses-permission android:name="${applicationId}.INSTALL" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -31,6 +29,7 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="36">
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <receiver android:name=".Answers" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"

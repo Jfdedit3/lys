@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Build
 import java.io.IOException
@@ -14,30 +13,22 @@ import kotlin.concurrent.thread
 class Updates(private val app: MainActivity) {
     private var isBusy = false
 
-    private val answers = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, answer: Intent) {
-            when (answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    @Suppress("DEPRECATION")
-                    val ask = answer.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                    app.startActivity(ask)
-                }
-                PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> isBusy = false
-                else -> {
-                    isBusy = false
-                    app.say(app.text("update_failed"))
-                }
-            }
-        }
+    init {
+        current = this
     }
 
-    init {
-        val filter = IntentFilter(ANSWER)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            app.registerReceiver(answers, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            // Only Lys has this permission.
-            app.registerReceiver(answers, filter, "${app.packageName}.INSTALL", null)
+    fun answered(answer: Intent) {
+        when (answer.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val ask = answer.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                app.startActivity(ask)
+            }
+            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> isBusy = false
+            else -> {
+                isBusy = false
+                app.say(app.text("update_failed"))
+            }
         }
     }
 
@@ -70,15 +61,25 @@ class Updates(private val app: MainActivity) {
                 it.write(bytes)
                 s.fsync(it)
             }
-            val intent = Intent(ANSWER).setPackage(app.packageName)
+            val intent = Intent(app, Answers::class.java)
             val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             s.commit(PendingIntent.getBroadcast(app, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender)
         }
     }
 
-    fun close() = app.unregisterReceiver(answers)
+    fun close() {
+        current = null
+    }
 
-    private companion object {
-        const val ANSWER = "fr.lys.browser.INSTALLED"
+    companion object {
+        var current: Updates? = null
+            private set
+    }
+}
+
+/** Android says here how the installation goes. */
+class Answers : BroadcastReceiver() {
+    override fun onReceive(context: Context, answer: Intent) {
+        Updates.current?.answered(answer)
     }
 }

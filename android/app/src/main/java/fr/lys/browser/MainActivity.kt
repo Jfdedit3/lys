@@ -609,7 +609,7 @@ class MainActivity : Activity() {
     private fun picked(uri: Uri) {
         if (picking == "passwords") {
             val bytes = try {
-                contentResolver.openInputStream(uri)?.use { it.readNBytes(20_000_000) }
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }?.takeIf { it.size < 20_000_000 }
             } catch (e: IOException) {
                 null
             }
