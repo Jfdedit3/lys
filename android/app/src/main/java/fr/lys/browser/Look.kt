@@ -226,6 +226,7 @@ class Look(private val app: MainActivity) {
             val low = maxOf(edges.bottom, keyboard)
             for (v in listOf(column, side, editor)) v.setPadding(edges.left, edges.top, edges.right, low)
             sheet.setPadding(edges.left, 0, edges.right, low)
+            (sheet.layoutParams as FrameLayout.LayoutParams).topMargin = edges.top + dp(24)
             // The keyboard leaves little room.
             visible(bottom, keyboard == 0)
             WindowInsets.CONSUMED
@@ -439,6 +440,8 @@ class Look(private val app: MainActivity) {
     fun refreshError() {
         val page = shown
         val kind = page?.error
+        // That of the engine is behind.
+        page?.view?.visibility = if (kind == null) View.VISIBLE else View.INVISIBLE
         if (kind == null) return pages.removeView(failure)
         val site = android.net.Uri.parse(page.url).host.orEmpty()
         why.text = app.text(if (kind == "certificate") "connection_bad_certificate" else "error_$kind")
@@ -485,7 +488,7 @@ class Look(private val app: MainActivity) {
 
     private class Entry(val glyph: String, val name: String, val press: () -> Unit)
 
-    private fun openSheet(title: String?, entries: List<Entry?>) {
+    private fun openSheet(title: String?, entries: List<Entry?>, quick: List<Entry> = emptyList()) {
         app.hideKeyboard()
         val list = column()
         list.setPadding(dp(8), dp(12), dp(8), dp(12))
@@ -498,6 +501,26 @@ class Look(private val app: MainActivity) {
                 setTextColor(colors.muted)
                 setPadding(dp(14), dp(4), dp(14), dp(10))
             })
+        }
+        if (quick.isNotEmpty()) {
+            val line = row()
+            for (e in quick) {
+                line.addView(TextView(app).apply {
+                    text = e.glyph
+                    typeface = signs
+                    textSize = 21f
+                    gravity = Gravity.CENTER
+                    contentDescription = e.name
+                    tooltipText = e.name
+                    setTextColor(if (e.glyph == STAR_FULL) colors.accent else colors.ink)
+                    background = pressed(colors.field, 14)
+                    setOnClickListener {
+                        closeSheet()
+                        e.press()
+                    }
+                }, LinearLayout.LayoutParams(0, dp(52), 1f))
+            }
+            list.addView(line, whole())
         }
         for (e in entries) {
             if (e == null) {
@@ -549,33 +572,33 @@ class Look(private val app: MainActivity) {
         val url = s.optString("address")
         val page = app.active
         val command = { glyph: String, text: String, name: String -> Entry(glyph, app.text(text)) { app.command(name) } }
+        val quick = ArrayList<Entry>()
         val v = ArrayList<Entry?>()
-        v.add(command(PLUS, "new_tab", "new"))
         if (app.canBePrivate) v.add(Entry(HIDDEN, app.text("private_tab")) { app.send("private") })
         if (s.getBoolean("web") && page != null) {
-            v.add(null)
             val isKept = s.optBoolean("star")
-            v.add(command(if (isKept) STAR_FULL else STAR, if (isKept) "remove_favorite" else "add_favorite", "favorite"))
+            val star = if (isKept) STAR_FULL else STAR
+            quick.add(command(star, if (isKept) "remove_favorite" else "add_favorite", "favorite"))
             val isLater = s.optBoolean("later")
-            v.add(Entry(BOOK, app.text(if (isLater) "read_later_remove" else "read_later")) {
+            quick.add(Entry(if (isLater) CHECK else BOOK, app.text(if (isLater) "read_later_remove" else "read_later")) {
                 app.send(if (isLater) "unread" else "later")
             })
-            v.add(Entry(SHARE, app.text("share")) { app.share(url) })
-            v.add(command(SEARCH, "find", "find"))
+            quick.add(Entry(SHARE, app.text("share")) { app.share(url) })
+            quick.add(command(SEARCH, "find", "find"))
+            quick.add(Entry(SMALLER, app.text("zoom_out")) { page.zoom(-1) })
+            quick.add(Entry(LARGER, app.text("zoom_in")) { page.zoom(1) })
             val isDesktop = page.isDesktop
             v.add(Entry(if (isDesktop) CHECK else DESKTOP, app.text("desktop_site")) { page.setDesktop(!isDesktop) })
-            v.add(Entry(LARGER, app.text("zoom_in")) { page.zoom(1) })
-            v.add(Entry(SMALLER, app.text("zoom_out")) { page.zoom(-1) })
             v.add(command(SHIELD, if (s.optBoolean("blocking")) "allow_site" else "block_site", "allow"))
             v.add(command(PAPER, "print", "print"))
         }
-        v.add(null)
+        if (v.isNotEmpty()) v.add(null)
         v.add(command(STAR, "favorites", "favorites"))
         v.add(command(BOOK, "reading", "reading"))
         v.add(command(PAST, "history", "history"))
         v.add(command(ARRIVED, "downloads", "downloads"))
         v.add(command(GEAR, "settings", "settings"))
-        openSheet(null, v)
+        openSheet(null, v, quick)
     }
 
     /** What can be done with the link or the picture under the finger. */

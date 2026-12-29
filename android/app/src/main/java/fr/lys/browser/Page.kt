@@ -203,7 +203,9 @@ class Page(private val app: MainActivity, val number: Int, val isPrivate: Boolea
         v.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // The page itself, which comes from the library.
+                if (request.url.scheme == "data") return null
                 val path = request.url.path.orEmpty()
                 val file = when {
                     request.url.host != Uri.parse(HOME).host -> null
