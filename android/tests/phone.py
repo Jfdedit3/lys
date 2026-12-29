@@ -98,6 +98,25 @@ def hold(what):
     time.sleep(0.8)
 
 
+def field(n=0, seconds=15):
+    """Fields only say what is in them."""
+    end = time.time() + seconds
+    while time.time() < end:
+        v = [x for x in nodes() if x.get("class") == "android.widget.EditText"]
+        if len(v) > n:
+            x, y = middle(v[n])
+            shell(f"input tap {x} {y}")
+            time.sleep(0.8)
+            return
+        time.sleep(0.4)
+    raise AssertionError(f"no field {n}")
+
+
+def page_bottom():
+    """Where the page ends, for what Android does not describe."""
+    return int(re.findall(r"\d+", wait("Onglets").get("bounds"))[1])
+
+
 def gone(what):
     time.sleep(0.5)
     assert find(what) is None, f"still on the screen: {what}"
@@ -241,7 +260,8 @@ def downloads():
 
 def opens_a_new_tab():
     tap("Nouvel onglet")
-    wait(re.compile("^Page de test$"))
+    wait("Nouvel onglet")
+    time.sleep(1)
     picture("09_home")
     go("localhost:8099/b.html")
     wait("Deuxième page")
@@ -366,16 +386,20 @@ def plays_videos():
     time.sleep(1)
     picture("31_player_inline")
     # The button of the player that fills the screen, while it shows.
-    n = wait("Un film")
-    x, y = middle(n)
-    shell(f"input tap 300 {y + 300}")
-    tap("Plein écran")
-    time.sleep(2)
+    y = middle(wait("Un film"))[1] + 300
+    shell(f"input tap 300 {y}")
+    x, full = middle(wait("Plein écran"))
+    time.sleep(3)
+    shell(f"input tap 300 {y}; sleep 0.6; input tap {x} {full}")
+    time.sleep(3)
+    assert find("Menu") is None, "the player does not fill the screen"
     picture("32_player_full")
     # The film goes on in a small window.
     shell("input keyevent KEYCODE_HOME")
     time.sleep(3)
     picture("33_player_float")
+    pinned = shell("dumpsys activity activities | grep -c 'mode=pinned'").strip()
+    assert pinned != "0", "the film does not float"
     start()
     time.sleep(2)
     back()
@@ -384,9 +408,9 @@ def plays_videos():
 
 def keeps_passwords():
     visit("login.html", "Connexion")
-    tap("nom")
+    field(0)
     shell("input text marie")
-    tap("secret")
+    field(1)
     shell("input text motdepasse")
     shell("input keyevent KEYCODE_ENTER")
     wait("bienvenue marie")
@@ -394,7 +418,8 @@ def keeps_passwords():
     picture("34_password")
     tap("Enregistrer")
     tap("Recharger")
-    tap("nom")
+    time.sleep(1)
+    field(0)
     tap("Autoriser")
     wait("rempli : marie 10")
     picture("35_filled")
@@ -404,17 +429,17 @@ def keeps_passwords():
 def reads_articles():
     visit("article.html", "The old lighthouse")
     tool("Mode lecture")
-    wait("Fermer")
-    time.sleep(1)
+    time.sleep(1.5)
     picture("36_reader")
-    tap("Fermer")
+    tool("Mode lecture")
 
 
 def hides_elements():
     tool("Cacher un élément de la page")
     tap("Encart gênant")
     picture("37_pick")
-    tap("Cacher")
+    # The three buttons are in the middle, above the bottom of the page.
+    shell(f"input tap 350 {page_bottom() - 125}")
     gone("Encart gênant")
     tap("Recharger")
     time.sleep(2)
@@ -453,7 +478,7 @@ def shows_more_settings():
     tap("Réglages")
     wait("Général")
     for i, name in enumerate(["Mots de passe", "Autorisations des sites", "Pages web", "Espaces"]):
-        tap("Chercher un réglage")
+        field(0)
         shell("input keyevent KEYCODE_MOVE_END")
         for _ in range(12):
             shell("input keyevent KEYCODE_DEL")

@@ -98,7 +98,7 @@ td,th{padding:8px 12px;border:1px solid var(--card);text-align:left}
 hr{border:0;border-top:1px solid var(--card);margin:2em 0}
 a{color:var(--accent);text-underline-offset:3px}
 .now{background:var(--card);border-radius:8px;box-shadow:0 0 0 8px var(--card)}
-.bar{position:fixed;z-index:1;bottom:20px;left:50%;translate:-50%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;max-width:calc(100vw - 32px);padding:6px;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 8px 28px #0004}
+.bar{position:fixed;z-index:1;bottom:20px;left:50%;translate:-50%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);padding:6px;border-radius:16px;background:var(--card);color:var(--ink);box-shadow:0 8px 28px #0004}
 button,select{height:36px;min-width:36px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;cursor:default}
 button{padding:0 10px}select{max-width:200px;padding:0 6px;background:var(--card)}
 button:hover,select:hover{background:color-mix(in oklab,var(--ink) 10%,transparent)}
